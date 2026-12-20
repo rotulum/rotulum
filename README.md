@@ -47,7 +47,23 @@ Requires Node 22 or later and pnpm.
 
 ```sh
 pnpm install
-pnpm test        # run tests
+pnpm exec playwright install chromium webkit   # once: download the test browsers
+pnpm test        # run all tests
 pnpm typecheck   # type-check all packages
 pnpm build       # build all packages to dist/
 ```
+
+### Testing
+
+Tests run in real browser engines, not a simulated DOM, so layout, scrolling and input behave as they do for users.
+
+| Command | Runs |
+| --- | --- |
+| `pnpm test` | Everything below |
+| `pnpm test:node` | Tests that need no DOM, in Node |
+| `pnpm test:browser` | Every test, in Chromium (Chrome) and WebKit (Safari) |
+| `pnpm test:watch` | The Node tests, re-run on change |
+
+A test file named `*.browser.test.ts` needs a DOM and runs only in the browsers. Any other `*.test.ts` runs in Node and in both browsers.
+
+The browsers are headless builds of the Chrome and Safari engines at a device pixel ratio of 2. They are not the Chrome and Safari apps: momentum scrolling on a trackpad or touchscreen cannot be automated and has to be checked by hand in Safari.
