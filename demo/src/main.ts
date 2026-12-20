@@ -5,9 +5,12 @@ import {
   firstVisible,
   keysFrom,
   renderMessage,
+  showNavigation,
   showStats,
 } from "./shared.js";
 import "./style.css";
+
+showNavigation();
 
 const INITIAL_COUNT = 100_000;
 const BATCH = 20;

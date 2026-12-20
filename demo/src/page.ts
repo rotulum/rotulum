@@ -1,6 +1,8 @@
 import { VirtualList } from "@rotulum/core";
-import { countScrollWrites, keysFrom, renderMessage, showStats } from "./shared.js";
+import { countScrollWrites, keysFrom, renderMessage, showNavigation, showStats } from "./shared.js";
 import "./style.css";
+
+showNavigation();
 
 const LAST_KEY = 5_000;
 const PAGE = 50;

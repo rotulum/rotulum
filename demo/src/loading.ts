@@ -1,6 +1,15 @@
 import { VirtualList } from "@rotulum/core";
-import { bindActions, countScrollWrites, keysFrom, renderMessage, showStats } from "./shared.js";
+import {
+  bindActions,
+  countScrollWrites,
+  keysFrom,
+  renderMessage,
+  showNavigation,
+  showStats,
+} from "./shared.js";
 import "./style.css";
+
+showNavigation();
 
 /** The conversation holds the messages with these keys. Only a part is loaded at any time. */
 const FIRST_KEY = -5_000;

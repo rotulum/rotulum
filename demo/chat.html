@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chat · rotulum demo</title>
+    <link rel="icon" href="/icon.svg" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>rotulum</h1>
+        <nav></nav>
+        <p>
+          A conversation that starts at its latest message and stays there as messages arrive. What you send shows at
+          once, greyed out, and is confirmed a moment later. Older messages load as you scroll up.
+        </p>
+      </header>
+
+      <div class="toolbar">
+        <button type="button" data-action="top">Oldest loaded</button>
+        <button type="button" data-action="latest">Latest</button>
+        <button type="button" data-action="receive">Receive a message</button>
+      </div>
+
+      <dl class="stats">
+        <div><dt>Items</dt><dd data-stat="items"></dd></div>
+        <div><dt>Unconfirmed</dt><dd data-stat="pending"></dd></div>
+        <div><dt>Scroll position writes</dt><dd data-stat="writes"></dd></div>
+      </dl>
+
+      <div class="scroller loading" id="scroller"></div>
+
+      <form class="composer" id="composer">
+        <input name="text" placeholder="Message" autocomplete="off" />
+        <button type="submit">Send</button>
+      </form>
+    </main>
+    <script type="module" src="/src/chat.ts"></script>
+  </body>
+</html>

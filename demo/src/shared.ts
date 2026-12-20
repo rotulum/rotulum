@@ -1,5 +1,26 @@
 import { messageFor } from "./messages.js";
 
+const PAGES = [
+  ["/", "Large list"],
+  ["/loading.html", "Loading while scrolling"],
+  ["/chat.html", "Chat"],
+  ["/page.html", "Scrolling with the page"],
+] as const;
+
+/** Fills the page's `<nav>` with links to all demo pages. */
+export function showNavigation(): void {
+  const nav = document.querySelector("nav")!;
+  for (const [path, title] of PAGES) {
+    const link = document.createElement("a");
+    link.href = path;
+    link.textContent = title;
+    if (location.pathname === path || (path === "/" && location.pathname === "/index.html")) {
+      link.setAttribute("aria-current", "page");
+    }
+    nav.append(link);
+  }
+}
+
 /** Fills a list item with the message for `key`. */
 export function renderMessage(key: number, element: HTMLElement): void {
   const { author, hue, text } = messageFor(key);
