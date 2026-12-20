@@ -6,7 +6,7 @@
 
 A bidirectional virtual infinite scroll library, in the style of Discord and Slack.
 
-> Status: early development. The height index is implemented; scrolling and rendering are not.
+> Status: early development. The item index (keys, heights, offsets and visible range) is implemented; scrolling and rendering are not.
 
 ## Target spec
 
@@ -36,7 +36,7 @@ A bidirectional virtual infinite scroll library, in the style of Discord and Sla
 
 | Package | Description | Status |
 | --- | --- | --- |
-| `@rotulum/core` | Framework-free core in TypeScript and DOM | height index only |
+| `@rotulum/core` | Framework-free core in TypeScript and DOM | item index only |
 | `@rotulum/react` | React adapter on top of the core | planned |
 
 The core has no framework dependency. React and other libraries attach to it through adapters.
