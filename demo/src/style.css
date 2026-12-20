@@ -40,6 +40,22 @@ header p {
   color: var(--muted);
 }
 
+nav {
+  display: flex;
+  gap: 16px;
+  margin-top: 4px;
+}
+
+nav a {
+  color: var(--muted);
+}
+
+nav a[aria-current] {
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -100,10 +116,16 @@ button[aria-pressed="true"] {
   border-radius: 8px;
 }
 
+/* Where no message is rendered, the track shows through: stripes stand in for messages on their way. */
+.scroller.loading [data-rotulum="track"] {
+  background: repeating-linear-gradient(var(--surface) 0 48px, var(--page) 48px 64px);
+}
+
 .message {
   display: flex;
   gap: 12px;
   padding: 10px 16px;
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
 

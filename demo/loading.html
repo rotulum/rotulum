@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Loading while scrolling · rotulum demo</title>
+    <link rel="icon" href="/icon.svg" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>rotulum</h1>
+        <nav>
+          <a href="/">Large list</a>
+          <a href="/loading.html" aria-current="page">Loading while scrolling</a>
+        </nav>
+        <p>
+          A conversation of 10,000 messages, loaded 50 at a time as you scroll towards either end. The striped area is
+          room kept free for messages that are still on their way.
+        </p>
+      </header>
+
+      <div class="toolbar">
+        <button type="button" data-action="slow" aria-pressed="false">Slow network</button>
+      </div>
+
+      <dl class="stats">
+        <div><dt>Items</dt><dd data-stat="items"></dd></div>
+        <div><dt>Loaded</dt><dd data-stat="loaded"></dd></div>
+        <div><dt>Loading</dt><dd data-stat="loading"></dd></div>
+        <div><dt>In the document</dt><dd data-stat="rendered"></dd></div>
+        <div><dt>Scroll position writes</dt><dd data-stat="writes"></dd></div>
+      </dl>
+
+      <div class="scroller loading" id="scroller"></div>
+    </main>
+    <script type="module" src="/src/loading.ts"></script>
+  </body>
+</html>
