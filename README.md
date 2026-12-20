@@ -159,6 +159,7 @@ pnpm typecheck   # type-check all packages
 pnpm build       # build all packages to dist/
 pnpm demo        # open the examples, running against the library's source
 pnpm demo --host # the same, also reachable from a phone on the same network
+pnpm check:examples # build the examples and use each one in both browsers
 ```
 
 ### Testing
@@ -173,5 +174,7 @@ Tests run in real browser engines, not a simulated DOM, so layout, scrolling and
 | `pnpm test:watch` | The Node tests, re-run on change |
 
 A test file named `*.browser.test.ts` needs a DOM and runs only in the browsers. Any other `*.test.ts` runs in Node and in both browsers.
+
+`pnpm check:examples` goes one step further: it opens every example at the size of a phone and uses it as a person would, with real touch input where Chromium allows it.
 
 The browsers are headless builds of the Chrome and Safari engines at a device pixel ratio of 2. They are not the Chrome and Safari apps: momentum scrolling on a trackpad or touchscreen cannot be automated and has to be checked by hand in Safari.
