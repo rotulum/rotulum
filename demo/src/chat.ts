@@ -29,6 +29,9 @@ const ownMessages = new Map<string | number, OwnMessage>();
 let lowestKey = -99;
 let highestKey = 0;
 let sentCount = 0;
+let loadingOlder = false;
+/** Messages received while the list was not at its end. */
+let unread = 0;
 
 const list = new VirtualList<string | number>({
   scroller,
@@ -38,12 +41,19 @@ const list = new VirtualList<string | number>({
     if (own) renderOwnMessage(own, element);
     else renderMessage(key as number, element);
   },
-  async loadBefore() {
+  async onStartReached() {
+    if (loadingOlder) return;
+    loadingOlder = true;
     await new Promise((resolve) => setTimeout(resolve, 300));
+    loadingOlder = false;
     const count = Math.min(PAGE, lowestKey - FIRST_KEY);
     lowestKey -= count;
     list.insert(0, keysFrom(lowestKey, count));
-    return lowestKey > FIRST_KEY;
+    list.hasMoreBefore = lowestKey > FIRST_KEY;
+  },
+  // Messages that arrive while the reader is elsewhere are counted, not shown.
+  onAtEndChange(atEnd) {
+    if (atEnd) unread = 0;
   },
 });
 
@@ -91,11 +101,16 @@ composer.addEventListener("submit", (event) => {
 bindActions({
   top: () => list.scrollToStart(),
   latest: () => list.scrollToEnd(),
-  receive: () => list.insert(list.items.length, [++highestKey]),
+  receive() {
+    if (!list.atEnd) unread++;
+    list.insert(list.items.length, [++highestKey]);
+  },
 });
 
 showStats(() => ({
   items: list.items.length,
   pending: [...ownMessages.values()].filter((message) => !message.confirmed).length,
+  unread,
+  visible: `${list.visibleRange.start} – ${list.visibleRange.end}`,
   writes: scrollWrites(),
 }));

@@ -12,13 +12,17 @@ const scrollWrites = countScrollWrites(document.documentElement);
 let highestKey = -1;
 
 // Without `scroller`, the list scrolls with the page and renders into `container`.
+let loading = false;
 const list = new VirtualList<number>({
   container,
   renderItem: renderMessage,
-  async loadAfter() {
+  async onEndReached() {
+    if (loading) return;
+    loading = true;
     await new Promise((resolve) => setTimeout(resolve, 300));
+    loading = false;
     append();
-    return highestKey < LAST_KEY;
+    list.hasMoreAfter = highestKey < LAST_KEY;
   },
 });
 append();

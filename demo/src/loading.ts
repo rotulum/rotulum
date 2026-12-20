@@ -34,21 +34,28 @@ const list = new VirtualList<number>({
   scroller,
   renderItem: renderMessage,
   ...(headroom === null ? {} : { headroom: Number(headroom) }),
-  async loadBefore() {
-    await request("older");
-    const count = Math.min(PAGE, lowestKey - FIRST_KEY);
-    lowestKey -= count;
-    list.insert(0, keysFrom(lowestKey, count));
-    return lowestKey > FIRST_KEY;
-  },
-  async loadAfter() {
-    await request("newer");
-    const count = Math.min(PAGE, LAST_KEY - highestKey);
-    list.insert(list.items.length, keysFrom(highestKey + 1, count));
-    highestKey += count;
-    return highestKey < LAST_KEY;
-  },
+  onStartReached: () => void loadOlder(),
+  onEndReached: () => void loadNewer(),
 });
+
+// The list says when an end is reached; requests are this page's business.
+async function loadOlder(): Promise<void> {
+  if (loading.has("older")) return;
+  await request("older");
+  const count = Math.min(PAGE, lowestKey - FIRST_KEY);
+  lowestKey -= count;
+  list.insert(0, keysFrom(lowestKey, count));
+  list.hasMoreBefore = lowestKey > FIRST_KEY;
+}
+
+async function loadNewer(): Promise<void> {
+  if (loading.has("newer")) return;
+  await request("newer");
+  const count = Math.min(PAGE, LAST_KEY - highestKey);
+  list.insert(list.items.length, keysFrom(highestKey + 1, count));
+  highestKey += count;
+  list.hasMoreAfter = highestKey < LAST_KEY;
+}
 
 list.insert(0, keysFrom(lowestKey, highestKey - lowestKey + 1));
 // Start in the middle of what is loaded, then count only the list's own writes.
