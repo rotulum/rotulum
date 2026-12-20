@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="rotulum">
+  <rect width="256" height="256" fill="#1B1F2A"/>
+  <!-- sheet between the rollers -->
+  <rect x="68" y="50" width="120" height="156" fill="#F4EBD9"/>
+  <!-- rows of different heights: the virtualized items -->
+  <g fill="#1B1F2A">
+    <rect x="84" y="78" width="70" height="12" rx="6"/>
+    <rect x="84" y="134" width="56" height="12" rx="6"/>
+    <rect x="84" y="156" width="80" height="22" rx="8" opacity="0.85"/>
+  </g>
+  <rect x="84" y="98" width="88" height="28" rx="9" fill="#E07A4F"/>
+  <!-- top roller -->
+  <rect x="44" y="40" width="168" height="28" rx="14" fill="#C4623A"/>
+  <rect x="56" y="40" width="144" height="28" rx="14" fill="#E07A4F"/>
+  <rect x="64" y="46" width="128" height="6" rx="3" fill="#F2A27E"/>
+  <!-- bottom roller -->
+  <rect x="44" y="188" width="168" height="28" rx="14" fill="#C4623A"/>
+  <rect x="56" y="188" width="144" height="28" rx="14" fill="#E07A4F"/>
+  <rect x="64" y="194" width="128" height="6" rx="3" fill="#F2A27E"/>
+</svg>

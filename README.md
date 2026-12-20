@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/icon.svg" alt="rotulum" width="128" height="128">
+</p>
+
 # rotulum
 
 A bidirectional virtual infinite scroll library, in the style of Discord and Slack.
