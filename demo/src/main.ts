@@ -1,52 +1,32 @@
-import { VirtualList } from "@rotulum/core";
-import {
-  bindActions,
-  countScrollWrites,
-  firstVisible,
-  keysFrom,
-  renderMessage,
-  showNavigation,
-  showStats,
-} from "./shared.js";
+import { examples } from "./examples/index.js";
+import { Stage } from "./lib/stage.js";
 import "./style.css";
 
-showNavigation();
+const nav = document.querySelector<HTMLElement>("#examples")!;
+const summary = document.querySelector<HTMLElement>("#summary")!;
+const source = document.querySelector<HTMLElement>("#source code")!;
+const stage = new Stage(document.querySelector<HTMLElement>("#stage")!);
 
-const INITIAL_COUNT = 100_000;
-const BATCH = 20;
+for (const example of examples) {
+  const link = document.createElement("a");
+  link.href = `#${example.id}`;
+  link.textContent = example.title;
+  nav.append(link);
+}
 
-const scroller = document.querySelector<HTMLElement>("#scroller")!;
-const scrollWrites = countScrollWrites(scroller);
-const list = new VirtualList<number>({ scroller, renderItem: renderMessage });
+/** Shows the example named in the address, or the first one. */
+function show(): void {
+  const example = examples.find(({ id }) => `#${id}` === location.hash) ?? examples[0]!;
+  stage.clear();
+  for (const link of nav.querySelectorAll("a")) {
+    if (link.hash === `#${example.id}`) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  document.title = `${example.title} · rotulum examples`;
+  summary.textContent = example.summary;
+  source.textContent = example.source;
+  example.mount(stage);
+}
 
-// Keys grow downwards from 0 and shrink upwards from -1, so they stay unique.
-let lowestKey = 0;
-let highestKey = INITIAL_COUNT - 1;
-list.insert(0, keysFrom(lowestKey, INITIAL_COUNT));
-
-bindActions({
-  prepend() {
-    lowestKey -= BATCH;
-    list.insert(0, keysFrom(lowestKey, BATCH));
-  },
-  append() {
-    list.insert(list.items.length, keysFrom(highestKey + 1, BATCH));
-    highestKey += BATCH;
-  },
-  insert() {
-    highestKey += 1;
-    const at = list.items.length === 0 ? 0 : firstVisible(scroller, list.renderedRange.start) + 1;
-    list.insert(at, [highestKey]);
-  },
-  remove() {
-    if (list.items.length > 0) list.remove(firstVisible(scroller, list.renderedRange.start));
-  },
-});
-
-showStats(() => ({
-  items: list.items.length,
-  rendered: scroller.querySelectorAll(".message").length,
-  range: `${list.renderedRange.start} – ${list.renderedRange.end}`,
-  height: `${Math.round(list.items.totalHeight).toLocaleString("en")} px`,
-  writes: scrollWrites(),
-}));
+window.addEventListener("hashchange", show);
+show();

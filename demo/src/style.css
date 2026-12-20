@@ -5,6 +5,7 @@
   --surface: light-dark(#ffffff, #1b1c1f);
   --page: light-dark(#f4f5f7, #111214);
   --border: light-dark(#dfe1e5, #303238);
+  --mark: light-dark(#fff3c4, #4a3f12);
   font-family: system-ui, sans-serif;
   font-size: 15px;
   line-height: 1.45;
@@ -18,9 +19,8 @@
 
 /*
  * The page itself never scrolls; only the list does. Without this, a touch
- * that starts with the list at its first or last item moves the whole page,
- * and for as long as the page bounces back, further touches move it too: the
- * list seems stuck.
+ * outside the list moves the whole page, and for as long as the page bounces
+ * back, further touches move it too.
  */
 html,
 body {
@@ -30,22 +30,12 @@ body {
   overscroll-behavior: none;
 }
 
-/* The page that shows a list scrolling with the page scrolls, of course. */
+/* Except in the example that shows a list scrolling with the page. */
 html.page-scroll,
 html.page-scroll body {
   height: auto;
   overflow: visible;
   overscroll-behavior: auto;
-}
-
-html.page-scroll main {
-  height: auto;
-}
-
-.list {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
 }
 
 main {
@@ -55,7 +45,11 @@ main {
   height: 100dvh;
   max-width: 720px;
   margin: 0 auto;
-  padding: 20px 16px;
+  padding: 20px 16px 12px;
+}
+
+html.page-scroll main {
+  height: auto;
 }
 
 h1 {
@@ -64,14 +58,17 @@ h1 {
 }
 
 header p {
-  margin: 4px 0 0;
+  margin: 8px 0 0;
   color: var(--muted);
 }
 
 nav {
   display: flex;
-  gap: 16px;
-  margin-top: 4px;
+  gap: 14px;
+  margin-top: 6px;
+  padding-bottom: 4px;
+  overflow-x: auto;
+  white-space: nowrap;
 }
 
 nav a {
@@ -84,10 +81,21 @@ nav a[aria-current] {
   text-decoration: none;
 }
 
+/* The example: its controls, then its list in the height that is left. */
+.stage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+/* Controls and statistics come before the list, in whatever order an example adds them. */
 .toolbar {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  order: -2;
 }
 
 button {
@@ -100,8 +108,13 @@ button {
   cursor: pointer;
 }
 
-button:hover {
+button:hover:not(:disabled) {
   border-color: var(--muted);
+}
+
+button:disabled {
+  color: var(--muted);
+  cursor: default;
 }
 
 button[aria-pressed="true"] {
@@ -112,13 +125,14 @@ button[aria-pressed="true"] {
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: 8px;
+  order: -1;
   margin: 0;
 }
 
 .stats div {
-  padding: 8px 12px;
+  padding: 6px 12px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -144,8 +158,15 @@ button[aria-pressed="true"] {
   border-radius: 8px;
 }
 
+/* A list that is part of the page instead of having a scroller. */
+.list {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
 /* Where no message is rendered, the track shows through: stripes stand in for messages on their way. */
-.scroller.loading [data-rotulum="track"] {
+.scroller.striped [data-rotulum="track"] {
   background: repeating-linear-gradient(var(--surface) 0 48px, var(--page) 48px 64px);
 }
 
@@ -162,27 +183,27 @@ button[aria-pressed="true"] {
   text-align: right;
 }
 
-/* Fade the content, not the background: the track's stripes would show through. */
-.message.pending > div {
+/* Fade the content, not the background: the track would show through. */
+.message.sending > div {
   opacity: 0.5;
 }
 
-.composer {
-  display: flex;
-  gap: 8px;
+.message.failed .meta span {
+  color: #d0342c;
+  font-weight: 600;
 }
 
-.composer input {
-  flex: 1;
-  min-width: 0;
-  padding: 8px 12px;
-  /* 16px keeps iOS from zooming in when the field is focused. */
-  font: inherit;
-  font-size: 16px;
-  color: inherit;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 6px;
+.message.unread .meta span {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.message.highlighted {
+  background: var(--mark);
+}
+
+.message.expanded p {
+  min-height: 160px;
 }
 
 .avatar {
@@ -203,6 +224,38 @@ button[aria-pressed="true"] {
   overflow-wrap: anywhere;
 }
 
+.actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.actions button {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+#source summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+#source pre {
+  max-height: 45dvh;
+  margin: 8px 0 0;
+  padding: 12px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.5;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+html.page-scroll #source pre {
+  max-height: none;
+}
+
 /* On a phone, leave most of the screen to the list. */
 @media (max-width: 600px) {
   main {
@@ -214,14 +267,13 @@ button[aria-pressed="true"] {
     display: none;
   }
 
-  header p {
-    display: none;
-  }
-
   nav {
     margin: 0;
-    overflow-x: auto;
-    white-space: nowrap;
+  }
+
+  header p {
+    margin-top: 2px;
+    font-size: 13px;
   }
 
   button {

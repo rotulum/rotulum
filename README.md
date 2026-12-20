@@ -66,7 +66,7 @@ const message = await send(text);
 list.update(list.items.indexOf(temporaryId), message.id); // same place, same element, rendered again
 ```
 
-`update(index)` without an id renders an item again after its content changed. `scrollToStart()`, `scrollToEnd()` and `scrollToIndex(index)` move the viewport.
+`update(index)` without an id renders an item again after its content changed. `scrollToStart()`, `scrollToEnd()` and `scrollToIndex(index, align)` move the viewport; `align` is `"start"`, `"center"` or `"end"`, and the item stays there while the ones around it are measured.
 
 `list.atEnd` tells whether the viewport is at the end of the list and `list.visibleRange` which items are in it; `onAtEndChange` and `onVisibleRangeChange` report when they change. That is enough for a "new messages" button and for marking messages as read.
 
@@ -94,6 +94,22 @@ This suits a feed that grows downwards. It comes with limits that a scroller of 
 - **One list per scroller.** Two lists in the same scroller, or in the same page, would both correct the scroll position.
 - **Ancestors with a scaling `transform` are not supported**, in either mode: the list works out where it is from what is on screen.
 - **Not verified on a phone yet.** Browser toolbars that slide away change the height of the window while scrolling; the list follows window resizes, but how that feels on iOS has only been tested in desktop builds of the engines.
+
+## Examples
+
+`pnpm demo` opens a page of examples, each a short program for one thing an application does with the list. Their source is shown on the page and lives in [`demo/src/examples`](demo/src/examples).
+
+| Example | Shows |
+| --- | --- |
+| [Large list](demo/src/examples/large-list.ts) | 100,000 items of different heights; inserting and removing anywhere |
+| [Load more](demo/src/examples/load-more.ts) | Loading the next page at the end of a feed, with a failing request and a retry |
+| [Load both ways](demo/src/examples/load-both-ways.ts) | A window into a long conversation that loads towards either end |
+| [Chat](demo/src/examples/chat.ts) | Staying at the latest message, and a "new messages" button |
+| [Send before it is confirmed](demo/src/examples/optimistic-send.ts) | Showing a message at once, then confirming it in place or marking it as failed |
+| [Mark as read](demo/src/examples/read-receipts.ts) | Acting on the items that are in view |
+| [Jump to a message](demo/src/examples/jump-to-message.ts) | Going to an item and aligning it in the viewport |
+| [Edit and remove](demo/src/examples/edit-and-remove.ts) | Changing, resizing and removing items found by key |
+| [Scroll with the page](demo/src/examples/page-scroll.ts) | A list without a scroller of its own |
 
 ## Target spec
 
@@ -138,7 +154,7 @@ pnpm exec playwright install chromium webkit   # once: download the test browser
 pnpm test        # run all tests
 pnpm typecheck   # type-check all packages
 pnpm build       # build all packages to dist/
-pnpm demo        # open the demo page, running against the library's source
+pnpm demo        # open the examples, running against the library's source
 pnpm demo --host # the same, also reachable from a phone on the same network
 ```
 

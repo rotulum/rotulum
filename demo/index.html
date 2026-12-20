@@ -3,33 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Large list · rotulum demo</title>
+    <title>rotulum examples</title>
     <link rel="icon" href="/icon.svg" />
   </head>
   <body>
     <main>
       <header>
-        <h1>rotulum</h1>
-        <nav></nav>
-        <p>100,000 messages of different heights. Only the ones near the viewport are in the document.</p>
+        <h1>rotulum examples</h1>
+        <nav id="examples"></nav>
+        <p id="summary"></p>
       </header>
-
-      <div class="toolbar">
-        <button type="button" data-action="prepend">Prepend 20</button>
-        <button type="button" data-action="append">Append 20</button>
-        <button type="button" data-action="insert">Insert in view</button>
-        <button type="button" data-action="remove">Remove first visible</button>
-      </div>
-
-      <dl class="stats">
-        <div><dt>Items</dt><dd data-stat="items"></dd></div>
-        <div><dt>In the document</dt><dd data-stat="rendered"></dd></div>
-        <div><dt>Rendered range</dt><dd data-stat="range"></dd></div>
-        <div><dt>Total height</dt><dd data-stat="height"></dd></div>
-        <div><dt>Scroll position writes</dt><dd data-stat="writes"></dd></div>
-      </dl>
-
-      <div class="scroller" id="scroller"></div>
+      <section id="stage" class="stage"></section>
+      <details id="source">
+        <summary>Source of this example</summary>
+        <pre><code></code></pre>
+      </details>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
