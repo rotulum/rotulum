@@ -15,6 +15,8 @@ import * as optimisticSend from "./optimistic-send.js";
 import optimisticSendSource from "./optimistic-send.ts?raw";
 import * as pageScroll from "./page-scroll.js";
 import pageScrollSource from "./page-scroll.ts?raw";
+import * as pullToLoad from "./pull-to-load.js";
+import pullToLoadSource from "./pull-to-load.ts?raw";
 import * as readReceipts from "./read-receipts.js";
 import readReceiptsSource from "./read-receipts.ts?raw";
 
@@ -52,6 +54,13 @@ export const examples: Example[] = [
     summary: "A conversation of 10,000 messages, loaded 50 at a time towards either end. Scroll up fast; with a slow network you outrun it into the striped room.",
     ...loadBothWays,
     source: loadBothWaysSource,
+  },
+  {
+    id: "pull-to-load",
+    title: "Pull to load",
+    summary: "On a phone, pull the list down at its first message and let go to load older ones. Nothing loads by itself here.",
+    ...pullToLoad,
+    source: pullToLoadSource,
   },
   {
     id: "chat",
