@@ -6,7 +6,7 @@
 
 A bidirectional virtual infinite scroll library, in the style of Discord and Slack.
 
-> Status: early development. The list renders only the visible items, measures them, loads more at either end, and keeps what is on screen in place when content above it changes, without writing the scroll position while a scroll is in progress. Momentum scrolling on iOS Safari still has to be verified on a device, and the API will change.
+> Status: early development. The list renders only the visible items, measures them, loads more at either end, and keeps what is on screen in place when content above it changes, without writing the scroll position while a scroll is in progress. That holds up under momentum scrolling on iOS Safari for a list in a scroller of its own; a list that scrolls with the page has not been tried on a phone. The API will change.
 
 ## Usage
 
@@ -37,6 +37,31 @@ The scroller is yours to style; it needs a height and `overflow-y: auto`.
 A scroll that reaches the first or the last item stays in the list: the list gives the scroller `overscroll-behavior-y: contain`. Without it, such a scroll carries on into the page behind the list, and on iOS a page that is bouncing back keeps taking the touches that follow, so the list seems stuck. Pass `containOverscroll: false` for a list that should hand over to the page it sits in.
 
 That covers touches that start on the list. If the page is not meant to scroll at all, also give `html` and `body` `overflow: hidden` and `overscroll-behavior: none`, so that a touch elsewhere cannot make it bounce either.
+
+### Scrolling with the page
+
+A list does not need a scroller of its own. Leave `scroller` out and name the element to render into, and the list scrolls with the page:
+
+```ts
+const list = new VirtualList<string>({
+  container: document.querySelector("#feed")!,
+  renderItem,
+  loadAfter,
+});
+```
+
+`container` also works together with `scroller`, for a list that shares its scroller with other content, such as a header above it.
+
+This suits a feed that grows downwards. It comes with limits that a scroller of the list's own does not have:
+
+- **Loading before the first item does not fit well.** The headroom lies between whatever precedes the list and its first item, so with the default `headroom` the user has to scroll 50,000 pixels of empty space to get from the list to the page header. Pass `headroom: 0` if content precedes the list; items loaded during a scroll then become reachable when the scroll is over, not during it.
+- **While the top of the window shows what precedes the list, the list does not hold its items in place.** Scrolling to do so would move what the user is looking at. Items added or resized then push the following ones down, as in any page.
+- **The list switches off the browser's scroll anchoring for its scroller**, which here is the whole page (`overflow-anchor: none` on the root element).
+- **`containOverscroll` does nothing.** There is nothing behind the page to keep a scroll out of, and pull-to-refresh and the bounce at the ends stay as the browser has them.
+- **A change in the height of what precedes the list is only noticed on the next scroll or resize.** Until then the list may render the wrong items if that change was large.
+- **One list per scroller.** Two lists in the same scroller, or in the same page, would both correct the scroll position.
+- **Ancestors with a scaling `transform` are not supported**, in either mode: the list works out where it is from what is on screen.
+- **Not verified on a phone yet.** Browser toolbars that slide away change the height of the window while scrolling; the list follows window resizes, but how that feels on iOS has only been tested in desktop builds of the engines.
 
 ## Target spec
 

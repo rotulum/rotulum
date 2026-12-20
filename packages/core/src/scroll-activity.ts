@@ -2,7 +2,7 @@
 const QUIET_PERIOD = 150;
 
 /**
- * Tells whether the user is in the middle of scrolling an element.
+ * Tells whether the user is in the middle of scrolling an element or the page.
  *
  * It matters because writing the scroll position during a scroll fights with
  * the browser: it can cut momentum scrolling short on touch devices, and it is
@@ -12,14 +12,14 @@ const QUIET_PERIOD = 150;
  * short quiet period after its last scroll event. Otherwise it is idle.
  */
 export class ScrollActivity {
-  private readonly element: HTMLElement;
+  private readonly element: HTMLElement | Window;
   private readonly onIdle: () => void;
   private held = false;
   /** Handle of the timer that ends the quiet period, or 0 when none is running. */
   private quietTimer = 0;
 
   /** `onIdle` is called every time the element goes from busy to idle. */
-  constructor(element: HTMLElement, onIdle: () => void) {
+  constructor(element: HTMLElement | Window, onIdle: () => void) {
     this.element = element;
     this.onIdle = onIdle;
     element.addEventListener("scroll", this.startQuietPeriod, { passive: true });
@@ -45,7 +45,9 @@ export class ScrollActivity {
     window.removeEventListener("mouseup", this.onMouseUp);
   }
 
-  private readonly onTouch = (event: TouchEvent): void => this.setHeld(event.touches.length > 0);
+  private readonly onTouch = (event: Event): void => {
+    this.setHeld((event as TouchEvent).touches.length > 0);
+  };
   private readonly onMouseDown = (): void => this.setHeld(true);
   private readonly onMouseUp = (): void => this.setHeld(false);
 

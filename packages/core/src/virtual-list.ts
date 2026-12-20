@@ -3,14 +3,23 @@ import type { LoadMore } from "./edge-loader.js";
 import { ItemIndex } from "./item-index.js";
 import type { ItemKey, ItemRange, ReadonlyItemIndex } from "./item-index.js";
 import { ScrollActivity } from "./scroll-activity.js";
+import { elementViewport, pageViewport } from "./viewport.js";
+import type { Viewport } from "./viewport.js";
 
 /** Options for {@link VirtualList}. */
 export interface VirtualListOptions<K extends ItemKey = ItemKey> {
   /**
-   * The element that scrolls. The list appends its own element to it; the
-   * scroller's size and `overflow` are the caller's to style.
+   * The element that scrolls; its size and `overflow` are the caller's to
+   * style. Leave it out for a list that scrolls with the page, and name a
+   * `container` instead.
    */
-  scroller: HTMLElement;
+  scroller?: HTMLElement;
+  /**
+   * The element the list renders into. Defaults to the scroller. It can also
+   * be an element inside the scroller, or anywhere in a page that scrolls,
+   * with other content before and after it.
+   */
+  container?: HTMLElement;
   /**
    * Fills `element` with the content of the item `key`. Called when the item
    * enters the rendered range, with `element` already in the document. May
@@ -52,7 +61,8 @@ export interface VirtualListOptions<K extends ItemKey = ItemKey> {
    * such a scroll carries on into the page behind the list, and on iOS a page
    * that is bouncing back keeps taking the touches that follow, so the list
    * seems stuck. Turn it off for a list that is meant to hand over to the
-   * page it sits in. Defaults to true.
+   * page it sits in. Has no effect on a list that scrolls with the page.
+   * Defaults to true.
    */
   containOverscroll?: boolean;
 }
@@ -80,9 +90,10 @@ interface Anchor<K> {
  * Renders a long list of items into a scroll container, keeping only the items
  * near the viewport in the document.
  *
- * The list adds two elements to the scroller:
+ * The list adds two elements to its container, which is the scroller unless
+ * told otherwise:
  *
- *     scroller
+ *     container
  *     └─ track    as tall as all items together, so the scrollbar is right
  *        └─ slice   positioned at the first rendered item
  *           ├─ item
@@ -110,7 +121,7 @@ interface Anchor<K> {
  * the track instead of at its top.
  */
 export class VirtualList<K extends ItemKey = ItemKey> {
-  private readonly scroller: HTMLElement;
+  private readonly viewport: Viewport;
   private readonly renderItem: VirtualListOptions<K>["renderItem"];
   private readonly overscan: number;
   private readonly loadThreshold: number;
@@ -137,6 +148,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   private scheduledRender = 0;
   /** Puts back the inline styles of the scroller that the list replaced. */
   private readonly restoreScrollerStyles: (() => void)[] = [];
+  private readonly stopWatchingViewport: () => void;
 
   constructor(options: VirtualListOptions<K>) {
     const {
@@ -156,7 +168,9 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     assertDistance("overscan", overscan);
     assertDistance("loadThreshold", loadThreshold);
     assertDistance("headroom", headroom);
-    this.scroller = scroller;
+    const container = options.container ?? scroller;
+    if (!container) throw new TypeError("A list needs a scroller or a container");
+    this.viewport = scroller ? elementViewport(scroller) : pageViewport();
     this.renderItem = renderItem;
     this.index = new ItemIndex<K>({ estimatedHeight: estimatedItemHeight });
     this.overscan = overscan;
@@ -164,24 +178,24 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     this.headroom = headroom;
 
     // A finished request may leave the viewport still close to that end.
-    const checkAgain = (): void => this.scheduleRender();
-    this.before = new EdgeLoader(options.loadBefore, checkAgain);
-    this.after = new EdgeLoader(options.loadAfter, checkAgain);
+    this.before = new EdgeLoader(options.loadBefore, this.scheduleRender);
+    this.after = new EdgeLoader(options.loadAfter, this.scheduleRender);
 
     // The browser's own scroll anchoring would also move the scroll position
     // when items above the viewport change height. That is done here instead,
     // so that every browser behaves the same.
-    this.restoreScrollerStyles.push(overrideStyle(scroller, "overflowAnchor", "none"));
-    if (containOverscroll) {
+    const { scrollElement, eventTarget } = this.viewport;
+    this.restoreScrollerStyles.push(overrideStyle(scrollElement, "overflowAnchor", "none"));
+    if (scroller && containOverscroll) {
       this.restoreScrollerStyles.push(overrideStyle(scroller, "overscrollBehaviorY", "contain"));
     }
 
     this.track.append(this.slice);
-    scroller.append(this.track);
-    scroller.addEventListener("scroll", this.render, { passive: true });
-    this.activity = new ScrollActivity(scroller, this.rebase);
-    this.resizeObserver = new ResizeObserver(this.onResize);
-    this.resizeObserver.observe(scroller);
+    container.append(this.track);
+    eventTarget.addEventListener("scroll", this.render, { passive: true });
+    this.activity = new ScrollActivity(eventTarget, this.rebase);
+    this.resizeObserver = new ResizeObserver(this.onItemsResize);
+    this.stopWatchingViewport = this.viewport.onResize(this.scheduleRender);
   }
 
   /** The items of the list: their keys, positions, heights and offsets. */
@@ -210,13 +224,14 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     this.render();
   }
 
-  /** Removes everything the list added to the scroller. The list cannot be used afterwards. */
+  /** Removes everything the list added to the page. The list cannot be used afterwards. */
   destroy(): void {
     this.cancelScheduledRender();
     this.before.stop();
     this.after.stop();
-    this.scroller.removeEventListener("scroll", this.render);
+    this.viewport.eventTarget.removeEventListener("scroll", this.render);
     this.activity.destroy();
+    this.stopWatchingViewport();
     this.resizeObserver.disconnect();
     for (const [key, item] of this.rendered) this.unmount(key, item);
     this.track.remove();
@@ -256,13 +271,12 @@ export class VirtualList<K extends ItemKey = ItemKey> {
    * Takes in new measurements. Runs after layout and before paint, so the
    * corrected positions are what gets painted.
    */
-  private readonly onResize = (entries: ResizeObserverEntry[]): void => {
+  private readonly onItemsResize = (entries: ResizeObserverEntry[]): void => {
     this.keepingAnchor(() => {
       for (const entry of entries) {
-        if (entry.target === this.scroller) continue;
         const size = entry.borderBoxSize[0]!;
         // An item without width is not laid out, for example because the
-        // scroller is hidden. Its last known height is still the best guess.
+        // list is hidden. Its last known height is still the best guess.
         if (size.inlineSize === 0) continue;
         const key = this.keyOfElement.get(entry.target);
         const at = key === undefined ? -1 : this.index.indexOf(key);
@@ -272,10 +286,11 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     });
     this.place();
     if (this.activity.idle) this.rebase();
-
-    // Mounting items here would make the observer report them within the
-    // same frame, which browsers reject as a resize loop. Do it next frame.
-    if (!sameRange(this.visibleRange(), this.range)) this.scheduleRender();
+    // Other items may belong in the document now, or an end of the list may
+    // have come close. Mounting items here would make the observer report
+    // them within the same frame, which browsers reject as a resize loop, so
+    // render on the next frame.
+    this.scheduleRender();
   };
 
   /** Assumes unmeasured items to be as tall as the measured ones are on average. */
@@ -310,25 +325,33 @@ export class VirtualList<K extends ItemKey = ItemKey> {
    * is not scrolling.
    */
   private readonly rebase = (): void => {
-    const viewportHeight = this.scroller.clientHeight;
-    // A scroller without height is not on screen and cannot be scrolled.
-    if (viewportHeight === 0) return;
+    if (!this.isOnScreen()) return;
     const shift = this.restingBase - this.base;
-    // The user stopped above the first item with none in view, which only
-    // room kept free above it allows. Show the first item instead of nothing.
-    const stranded = this.position + viewportHeight <= 0;
+    if (this.isAboveList()) {
+      // Scrolling would move what the user is looking at, and that is not the
+      // list. Let the items move instead.
+      this.base += shift;
+      this.place();
+      if (shift !== 0) this.scheduleRender();
+      return;
+    }
+    const position = this.position;
+    // The user stopped in the room kept free above the first item, with no
+    // item in view. Show the first item instead of nothing.
+    const stranded = position + this.viewport.height() <= 0;
     // Not worth a write: the scroll position cannot hold fractions this small.
     if (!stranded && Math.abs(shift) < 1) return;
-    const wanted = stranded ? this.restingBase : this.scroller.scrollTop + shift;
+    const { scrollElement } = this.viewport;
+    const wanted = scrollElement.scrollTop + shift - (stranded ? position : 0);
     this.base += shift;
     // The track has to reach its new height before the browser accepts a
     // position further down.
     this.place();
-    this.scroller.scrollTop = wanted;
+    scrollElement.scrollTop = wanted;
     // The browser rounds the position. Keep the remainder, or the items would
     // shift by that fraction of a pixel. A larger difference means the
     // position ran into the start or the end, and there is nothing to keep.
-    const rounding = this.scroller.scrollTop - wanted;
+    const rounding = scrollElement.scrollTop - wanted;
     if (rounding !== 0 && Math.abs(rounding) < 1) {
       this.base += rounding;
       this.place();
@@ -342,40 +365,68 @@ export class VirtualList<K extends ItemKey = ItemKey> {
 
   /** Asks for more items at each end of the list that the viewport has come close to. */
   private loadNearEnds(): void {
-    const viewportHeight = this.scroller.clientHeight;
-    // An empty list has no ends to be close to, and a scroller without height
-    // is not on screen.
-    if (this.index.length === 0 || viewportHeight === 0) return;
+    // An empty list has no ends to be close to.
+    if (this.index.length === 0 || !this.isOnScreen()) return;
     const top = this.position;
+    const bottom = top + this.viewport.height();
     if (top < this.loadThreshold) this.before.request();
-    if (this.index.totalHeight - top - viewportHeight < this.loadThreshold) this.after.request();
+    if (this.index.totalHeight - bottom < this.loadThreshold) this.after.request();
+  }
+
+  /** Whether the list is laid out: not hidden, and not in a scroller without height. */
+  private isOnScreen(): boolean {
+    return this.viewport.height() > 0 && this.track.getClientRects().length > 0;
   }
 
   private findAnchor(removed?: ItemRange): Anchor<K> | undefined {
+    // What the user is looking at is not in the list: nothing to hold.
+    if (this.isAboveList()) return undefined;
     let at = this.index.indexAt(this.position);
     if (removed && at >= removed.start && at < removed.end) at = removed.end;
     if (at < 0 || at >= this.index.length) return undefined;
     return { key: this.index.keyAt(at), offset: this.index.offsetOf(at) };
   }
 
+  /**
+   * How far the top edge of the viewport is below the top of the track. Taken
+   * from where things are on screen, not from the scroll position, so it also
+   * holds when other content comes before the list.
+   */
+  private get depth(): number {
+    return this.viewport.top() - this.track.getBoundingClientRect().top;
+  }
+
   /** How far the top edge of the viewport is below the start of the first item. */
   private get position(): number {
-    return this.scroller.scrollTop - this.base;
+    return this.depth - this.base;
+  }
+
+  /**
+   * Whether the top of the viewport shows what comes before the list, such as
+   * a page header, and not the list. A pixel of slack absorbs rounding.
+   */
+  private isAboveList(): boolean {
+    return this.depth < -1;
   }
 
   /** The items that intersect the viewport, extended by the overscan. */
   private visibleRange(): ItemRange {
     const top = this.position;
-    const bottom = top + this.scroller.clientHeight;
+    const bottom = top + this.viewport.height();
     return this.index.range(top - this.overscan, bottom + this.overscan);
   }
 
   /** Sizes the track and moves the slice to the first rendered item. */
   private place(): void {
     this.track.style.height = `${Math.max(0, this.base + this.index.totalHeight)}px`;
-    // Never less than a viewport from the first item down, so that a short
-    // list can still be scrolled until its first item is at the top.
+    // Never less than the height of the container from the first item down,
+    // so that a short list in a scroller of its own can still be scrolled
+    // until its first item is at the top.
     this.track.style.minHeight = `calc(100% + ${this.base}px)`;
+    // While a scroll is being made up for, the first items can lie above the
+    // track. Cut them off at its top edge, and only there, so that they do
+    // not cover what comes before the list.
+    this.track.style.clipPath = this.base < 0 ? "inset(0 -100vw -100vh -100vw)" : "";
     this.slice.style.top = `${this.base + this.index.offsetOf(this.range.start)}px`;
   }
 
@@ -396,9 +447,10 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     item.element.remove();
   }
 
-  private scheduleRender(): void {
+  /** Renders on the next frame, however often this is called until then. */
+  private readonly scheduleRender = (): void => {
     this.scheduledRender ||= requestAnimationFrame(this.render);
-  }
+  };
 
   private cancelScheduledRender(): void {
     cancelAnimationFrame(this.scheduledRender);
@@ -431,8 +483,4 @@ function assertDistance(name: string, value: number): void {
   if (!(value >= 0) || value === Infinity) {
     throw new RangeError(`${name} must be a finite number of at least 0, got ${value}`);
   }
-}
-
-function sameRange(a: ItemRange, b: ItemRange): boolean {
-  return a.start === b.start && a.end === b.end;
 }

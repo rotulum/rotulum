@@ -19,18 +19,29 @@ export interface Harness {
 }
 
 /** Options a test may pass on to the list. */
-export type ListOptions = Omit<VirtualListOptions<number>, "scroller" | "renderItem">;
+export type ListOptions = Omit<VirtualListOptions<number>, "scroller" | "container" | "renderItem">;
+
+/** Where a test puts its list. */
+export interface Placement {
+  /** What scrolls: an element, or `document.documentElement` for the page. */
+  scroller: HTMLElement;
+  /** What the list is told about it. */
+  where: Pick<VirtualListOptions<number>, "scroller" | "container">;
+}
 
 /**
- * Creates a list of `count` items keyed 0, 1, 2, ... in a 300px tall scroller.
- * Each item renders its key as text and gets its height from `heightOf`.
+ * Creates a list of `count` items keyed 0, 1, 2, ..., in a 300px tall scroller
+ * unless `placement` says otherwise. Each item renders its key as text and
+ * gets its height from `heightOf`.
  */
 export function createList(
   count: number,
   initialHeightOf: (key: number) => number = () => 50,
   options: ListOptions = {},
+  placement?: Placement,
 ): Harness {
-  const scroller = mountScroller(VIEWPORT);
+  const scroller = placement ? placement.scroller : mountScroller(VIEWPORT);
+  const where = placement ? placement.where : { scroller };
   const disposed: number[] = [];
   const resized = new Map<number, number>();
   const heightOf = (key: number): number => resized.get(key) ?? initialHeightOf(key);
@@ -40,13 +51,15 @@ export function createList(
     if (body) body.style.height = `${height}px`;
   };
   const list = new VirtualList<number>({
-    scroller,
+    ...where,
     estimatedItemHeight: ESTIMATE,
     overscan: OVERSCAN,
     ...options,
     renderItem(key, element) {
       const body = document.createElement("div");
       body.dataset.key = String(key);
+      // Lets input helpers such as `userEvent.wheel` find a single item again.
+      body.dataset.testid = `item-${key}`;
       body.textContent = String(key);
       body.style.height = `${heightOf(key)}px`;
       element.append(body);
@@ -63,14 +76,20 @@ export function bodyOf(scroller: HTMLElement, key: number): HTMLElement | null {
   return scroller.querySelector<HTMLElement>(`[data-key="${key}"]`);
 }
 
+/** The top edge of what `scroller` shows: the inside of its border, or the window when it is the page. */
+function viewportEdge(scroller: HTMLElement): number {
+  if (scroller === document.documentElement) return 0;
+  return scroller.getBoundingClientRect().top + scroller.clientTop;
+}
+
 /** How far below the top edge of the viewport an item is. Negative when it starts above it. */
 export function viewportTop(scroller: HTMLElement, key: number): number {
-  return bodyOf(scroller, key)!.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  return bodyOf(scroller, key)!.getBoundingClientRect().top - viewportEdge(scroller);
 }
 
 /** The key of the item shown `y` pixels below the top edge of the viewport. */
 export function keyAtViewportY(scroller: HTMLElement, y: number): number {
-  const target = scroller.getBoundingClientRect().top + y;
+  const target = viewportEdge(scroller) + y;
   const bodies = Array.from(scroller.querySelectorAll<HTMLElement>("[data-key]"));
   const body = bodies.find((el) => el.getBoundingClientRect().bottom > target);
   return Number(body!.dataset.key);
@@ -132,9 +151,8 @@ export async function settle({ list, scroller, heightOf }: Harness): Promise<voi
       const elements = itemElements(scroller);
       const first = elements[0]!.getBoundingClientRect();
       const last = elements.at(-1)!.getBoundingClientRect();
-      const viewport = scroller.getBoundingClientRect();
-      const top = viewport.top - OVERSCAN;
-      const bottom = viewport.top + scroller.clientHeight + OVERSCAN;
+      const top = viewportEdge(scroller) - OVERSCAN;
+      const bottom = viewportEdge(scroller) + scroller.clientHeight + OVERSCAN;
       const reachesTop = start === 0 || first.top <= top;
       const reachesBottom = end === list.items.length || last.bottom >= bottom;
       const nothingExtra = first.bottom > top && last.top < bottom;
@@ -161,6 +179,6 @@ export async function scrollingStopped(): Promise<void> {
  * the returned function is called.
  */
 export function holdMouse(scroller: HTMLElement): () => void {
-  scroller.dispatchEvent(new MouseEvent("mousedown"));
+  scroller.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
   return () => window.dispatchEvent(new MouseEvent("mouseup"));
 }
