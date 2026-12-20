@@ -15,7 +15,6 @@ import { VirtualList } from "@rotulum/core";
 
 const list = new VirtualList<string>({
   scroller: document.querySelector("#messages")!, // an element with a height and `overflow-y: auto`
-  estimatedItemHeight: 80,
   renderItem(id, element) {
     element.textContent = messages.get(id)!.text;
   },
@@ -30,6 +29,8 @@ const list = new VirtualList<string>({
 list.insert(0, initialIds); // any position: 0 prepends, list.items.length appends
 list.remove(3); // by position; list.items.indexOf(id) finds it
 ```
+
+Item heights need not be known. Each item is measured when it is rendered, and the ones not yet rendered are assumed to be as tall as the measured ones are on average.
 
 The scroller is yours to style. On touch devices, keep scrolls inside it:
 

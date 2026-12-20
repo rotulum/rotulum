@@ -157,6 +157,8 @@ test("stopping above the first item with none in view goes back to the first ite
   release();
 
   await expect.poll(() => scroller.scrollTop).toBe(HEADROOM);
+  // The items follow with the scroll event, before the next paint.
+  await expect.poll(() => scroller.querySelector("[data-key]")).not.toBeNull();
   expect(viewportTop(scroller, 0)).toBe(0);
 });
 

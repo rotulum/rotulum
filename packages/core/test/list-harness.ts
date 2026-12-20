@@ -143,6 +143,14 @@ export async function settle({ list, scroller, heightOf }: Harness): Promise<voi
     .toBe("settled");
 }
 
+/**
+ * Waits until the scroll position is where `expected` says, give or take the
+ * rounding of scroll positions.
+ */
+export async function scrollTopNear(scroller: HTMLElement, expected: () => number): Promise<void> {
+  await expect.poll(() => Math.abs(scroller.scrollTop - expected())).toBeLessThan(1);
+}
+
 /** Waits until the list no longer counts the scroller as being scrolled. */
 export async function scrollingStopped(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 250));

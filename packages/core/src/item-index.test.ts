@@ -5,29 +5,43 @@ import type { ItemIndexOptions, ItemKey, ItemRange } from "./item-index.js";
 /** Reference implementation: plain arrays, walked from the start on every query. */
 class PlainList {
   keys: number[] = [];
-  heights: number[] = [];
+  /** The measured height of each item, or `undefined` for one that has not been measured. */
+  measured: (number | undefined)[] = [];
+  estimate = 40;
+
+  /** The height each item counts as. */
+  get heights(): number[] {
+    return this.measured.map((height) => height ?? this.estimate);
+  }
+
+  get averageMeasuredHeight(): number | undefined {
+    const known = this.measured.filter((height) => height !== undefined);
+    return known.length > 0 ? known.reduce((sum, height) => sum + height, 0) / known.length : undefined;
+  }
 
   get totalHeight(): number {
     return this.offsetOf(this.heights.length);
   }
 
   offsetOf(index: number): number {
+    const heights = this.heights;
     let offset = 0;
-    for (let i = 0; i < index; i++) offset += this.heights[i]!;
+    for (let i = 0; i < index; i++) offset += heights[i]!;
     return offset;
   }
 
   indexAt(offset: number): number {
+    const heights = this.heights;
     let bottom = 0;
-    for (let i = 0; i < this.heights.length; i++) {
-      bottom += this.heights[i]!;
+    for (let i = 0; i < heights.length; i++) {
+      bottom += heights[i]!;
       if (bottom > offset) return i;
     }
-    return this.heights.length - 1;
+    return heights.length - 1;
   }
 
   range(top: number, bottom: number): ItemRange {
-    const length = this.heights.length;
+    const length = this.keys.length;
     if (length === 0 || !(top < bottom) || bottom <= 0) return { start: 0, end: 0 };
     if (top >= this.totalHeight) return { start: length, end: length };
     const last = this.indexAt(bottom);
@@ -129,14 +143,6 @@ describe("insert", () => {
     expect(offsetsOf(index)).toEqual([0, 10, 30, 60]);
   });
 
-  test("gives every item the same height when passed a single one", () => {
-    const index = new ItemIndex<number>({ chunkCapacity: 4 });
-    index.insert(0, [1, 2, 3], 40);
-    index.insert(1, [4, 5, 6, 7, 8, 9], 10);
-    expect(keysOf(index)).toEqual([1, 4, 5, 6, 7, 8, 9, 2, 3]);
-    expect(heightsOf(index)).toEqual([40, 10, 10, 10, 10, 10, 10, 40, 40]);
-  });
-
   test("accepts typed arrays of heights", () => {
     const index = new ItemIndex<string>();
     index.insert(0, ["a", "b"], Float64Array.of(1.5, 2.5));
@@ -166,8 +172,8 @@ describe("insert", () => {
 describe("keys", () => {
   test("finds a key after items around it are inserted and removed", () => {
     const index = new ItemIndex<string>({ chunkCapacity: 4 });
-    index.insert(0, ["a", "b", "c", "d", "e", "f"], 10);
-    index.insert(0, ["x", "y", "z"], 10);
+    index.insert(0, ["a", "b", "c", "d", "e", "f"]);
+    index.insert(0, ["x", "y", "z"]);
     expect(index.indexOf("d")).toBe(6);
     index.remove(1, 4);
     expect(keysOf(index)).toEqual(["x", "c", "d", "e", "f"]);
@@ -178,24 +184,85 @@ describe("keys", () => {
 
   test("lets a removed key be inserted again", () => {
     const index = new ItemIndex<string>();
-    index.insert(0, ["a", "b"], 10);
+    index.insert(0, ["a", "b"]);
     index.remove(0);
-    index.insert(1, ["a"], 10);
+    index.insert(1, ["a"]);
     expect(keysOf(index)).toEqual(["b", "a"]);
   });
 
   test("rejects a key that is already present and leaves the index untouched", () => {
     const index = new ItemIndex<string>();
-    index.insert(0, ["a", "b"], 10);
-    expect(() => index.insert(2, ["c", "a"], 10)).toThrow("Duplicate key: a");
-    expect(() => index.insert(2, ["c", "c"], 10)).toThrow("Duplicate key: c");
+    index.insert(0, ["a", "b"]);
+    expect(() => index.insert(2, ["c", "a"])).toThrow("Duplicate key: a");
+    expect(() => index.insert(2, ["c", "c"])).toThrow("Duplicate key: c");
     expect(keysOf(index)).toEqual(["a", "b"]);
     expect(index.has("c")).toBe(false);
   });
 
   test("rejects NaN as a key", () => {
     const index = new ItemIndex<number>();
-    expect(() => index.insert(0, [Number.NaN], 10)).toThrow(TypeError);
+    expect(() => index.insert(0, [Number.NaN])).toThrow(TypeError);
+  });
+});
+
+describe("items that have not been measured", () => {
+  test("count as the estimated height until they are measured", () => {
+    const index = new ItemIndex<string>({ estimatedHeight: 40 });
+    index.insert(0, ["a", "b", "c"]);
+    expect(heightsOf(index)).toEqual([40, 40, 40]);
+    expect(index.totalHeight).toBe(120);
+
+    index.setHeight(1, 100);
+    expect(heightsOf(index)).toEqual([40, 100, 40]);
+    expect(offsetsOf(index)).toEqual([0, 40, 140, 180]);
+  });
+
+  test("all change when the estimate changes, and measured items do not", () => {
+    const index = new ItemIndex<number>({ chunkCapacity: 4, estimatedHeight: 40 });
+    index.insert(0, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    index.setHeight(2, 7);
+    index.setHeight(8, 9);
+
+    index.estimatedHeight = 25;
+
+    expect(index.estimatedHeight).toBe(25);
+    expect(heightsOf(index)).toEqual([25, 25, 7, 25, 25, 25, 25, 25, 9, 25]);
+    expect(offsetsOf(index)).toEqual(cumulative([25, 25, 7, 25, 25, 25, 25, 25, 9, 25]));
+    expect(index.indexAt(60)).toBe(3);
+  });
+
+  test("an item measured at exactly the estimate keeps that height", () => {
+    const index = new ItemIndex<string>({ estimatedHeight: 40 });
+    index.insert(0, ["a", "b"]);
+    index.setHeight(0, 40);
+    index.estimatedHeight = 10;
+    expect(heightsOf(index)).toEqual([40, 10]);
+  });
+
+  test("can be inserted among measured items", () => {
+    const index = fromHeights([10, 20], { estimatedHeight: 5 });
+    index.insert(1, [100, 101]);
+    expect(heightsOf(index)).toEqual([10, 5, 5, 20]);
+    index.remove(0, 2);
+    expect(heightsOf(index)).toEqual([5, 20]);
+  });
+
+  test("the average measured height leaves them out", () => {
+    const index = new ItemIndex<string>();
+    expect(index.averageMeasuredHeight).toBeUndefined();
+    index.insert(0, ["a", "b", "c", "d"]);
+    expect(index.averageMeasuredHeight).toBeUndefined();
+
+    index.setHeight(0, 10);
+    index.setHeight(2, 30);
+    expect(index.averageMeasuredHeight).toBe(20);
+
+    index.setHeight(2, 50);
+    expect(index.averageMeasuredHeight).toBe(30);
+    index.remove(0);
+    expect(index.averageMeasuredHeight).toBe(50);
+    index.remove(1);
+    expect(index.averageMeasuredHeight).toBeUndefined();
   });
 });
 
@@ -344,9 +411,15 @@ describe("argument checks", () => {
     expect(() => index.setHeight(0, Infinity)).toThrow(RangeError);
     expect(() => index.insert(1, [8, 9], [5, Number.NaN])).toThrow(RangeError);
     expect(() => index.insert(1, [8, 9], [5])).toThrow(RangeError);
-    expect(() => index.insert(1, [8, 9], -5)).toThrow(RangeError);
     expect(heightsOf(index)).toEqual([10, 20]);
     expect(index.has(8)).toBe(false);
+  });
+
+  test("rejects an invalid estimate", () => {
+    expect(() => new ItemIndex({ estimatedHeight: -1 })).toThrow(RangeError);
+    const index = new ItemIndex({ estimatedHeight: 25 });
+    expect(() => (index.estimatedHeight = Number.NaN)).toThrow(RangeError);
+    expect(index.estimatedHeight).toBe(25);
   });
 });
 
@@ -360,6 +433,7 @@ describe("random operations match a plain list", () => {
     const total = plain.totalHeight;
     expect(index.length).toBe(length);
     expect(index.totalHeight).toBe(total);
+    expect(index.averageMeasuredHeight).toBe(plain.averageMeasuredHeight);
 
     // No run of nearly empty chunks: any two neighbours hold more than half a chunk.
     const pairMinimum = Math.floor(index.chunkCapacity / 2) + 1;
@@ -385,8 +459,8 @@ describe("random operations match a plain list", () => {
 
   test.each([2, 3, 4, 8, 64])("chunkCapacity %i", (chunkCapacity) => {
     const random = createRandom(0xc0ffee + chunkCapacity);
-    const index = new ItemIndex<number>({ chunkCapacity });
     const plain = new PlainList();
+    const index = new ItemIndex<number>({ chunkCapacity, estimatedHeight: plain.estimate });
     const removedKeys: number[] = [];
     let nextKey = 0;
 
@@ -394,7 +468,7 @@ describe("random operations match a plain list", () => {
       const at = Math.floor(random() * plain.keys.length);
       const height = randomHeight(random);
       index.setHeight(at, height);
-      plain.heights[at] = height;
+      plain.measured[at] = height;
     };
 
     for (let step = 0; step < 3000; step++) {
@@ -404,10 +478,11 @@ describe("random operations match a plain list", () => {
         const count = Math.floor(random() * (big ? chunkCapacity * 5 : 4)) + 1;
         const at = Math.floor(random() * (plain.keys.length + 1));
         const keys = Array.from({ length: count }, () => nextKey++);
-        const heights = keys.map(() => randomHeight(random));
+        // Half of the inserts bring measured items, half bring unmeasured ones.
+        const heights = random() < 0.5 ? keys.map(() => randomHeight(random)) : undefined;
         index.insert(at, keys, heights);
         plain.keys.splice(at, 0, ...keys);
-        plain.heights.splice(at, 0, ...heights);
+        plain.measured.splice(at, 0, ...(heights ?? keys.map(() => undefined)));
       } else if (roll < 0.6) {
         const big = random() < 0.15;
         const at = Math.floor(random() * plain.keys.length);
@@ -415,9 +490,12 @@ describe("random operations match a plain list", () => {
         const count = Math.floor(random() * most) + 1;
         index.remove(at, count);
         removedKeys.push(...plain.keys.splice(at, count));
-        plain.heights.splice(at, count);
-      } else if (roll < 0.9) {
+        plain.measured.splice(at, count);
+      } else if (roll < 0.85) {
         setHeight();
+      } else if (roll < 0.9) {
+        plain.estimate = Math.floor(random() * 60);
+        index.estimatedHeight = plain.estimate;
       } else {
         // A burst of updates with no read in between, like a batch of measurements.
         const burst = Math.floor(random() * 30) + 1;

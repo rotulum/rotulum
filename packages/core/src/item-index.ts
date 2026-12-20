@@ -8,6 +8,8 @@ export interface ItemIndexOptions {
    * chunks normally hold between half of this and all of it. Defaults to 64.
    */
   chunkCapacity?: number;
+  /** Height assumed for items that have not been measured. Can be changed later. Defaults to 40. */
+  estimatedHeight?: number;
 }
 
 /** A contiguous run of item positions: `start` is included, `end` is not. */
@@ -33,16 +35,22 @@ export type ReadonlyItemIndex<K extends ItemKey = ItemKey> = Pick<
 interface Chunk<K> {
   /** Keys of the items in this chunk, in order. */
   keys: K[];
-  /** Heights of the same items. Only the first `keys.length` entries are in use. */
+  /**
+   * Heights of the same items, `NaN` for an item that has not been measured.
+   * Only the first `keys.length` entries are in use.
+   */
   heights: Float64Array;
   /** Position of this chunk in the chunk list. */
   at: number;
-  /** Sum of the heights in use. Out of date while `stale` is true. */
+  /** Sum of the measured heights. Out of date while `stale` is true. */
   sum: number;
+  /** Number of items that have not been measured. Out of date while `stale` is true. */
+  unmeasured: number;
   stale: boolean;
 }
 
 const DEFAULT_CHUNK_CAPACITY = 64;
+const DEFAULT_ESTIMATED_HEIGHT = 40;
 
 /**
  * The ordered items of a virtual list, each a key and a height. Answers
@@ -58,6 +66,10 @@ const DEFAULT_CHUNK_CAPACITY = 64;
  * `setHeight` only stores the value and flags the chunk, and chunk sums are
  * rebuilt once, on the next read. A burst of height measurements therefore
  * costs one rebuild, not one per measurement.
+ *
+ * An item need not have a height yet. Until it is measured it counts as
+ * `estimatedHeight` tall, and changing that estimate changes all such items at
+ * once.
  */
 export class ItemIndex<K extends ItemKey = ItemKey> {
   readonly chunkCapacity: number;
@@ -78,6 +90,7 @@ export class ItemIndex<K extends ItemKey = ItemKey> {
    * date after it. `Infinity` means all of it is valid.
    */
   private dirtyFrom = Infinity;
+  private estimate: number;
 
   constructor(options: ItemIndexOptions = {}) {
     const capacity = options.chunkCapacity ?? DEFAULT_CHUNK_CAPACITY;
@@ -87,6 +100,8 @@ export class ItemIndex<K extends ItemKey = ItemKey> {
     this.chunkCapacity = capacity;
     this.bulkFill = Math.max(1, Math.floor((capacity * 3) / 4));
     this.mergeLimit = Math.floor(capacity / 2);
+    this.estimate = options.estimatedHeight ?? DEFAULT_ESTIMATED_HEIGHT;
+    assertHeight(this.estimate);
   }
 
   /** Number of items. */
@@ -103,6 +118,30 @@ export class ItemIndex<K extends ItemKey = ItemKey> {
   /** Number of chunks currently allocated. Exposed for diagnostics and tests. */
   get chunkCount(): number {
     return this.chunks.length;
+  }
+
+  /** The height every item counts as until it has been measured. */
+  get estimatedHeight(): number {
+    return this.estimate;
+  }
+
+  set estimatedHeight(height: number) {
+    assertHeight(height);
+    this.estimate = height;
+    // Chunk sums hold measured heights only, so just the offsets are affected.
+    this.markDirty(0);
+  }
+
+  /** The average height of the measured items, or `undefined` while none has been measured. */
+  get averageMeasuredHeight(): number | undefined {
+    this.refreshOffsets();
+    let sum = 0;
+    let measured = this.length;
+    for (const chunk of this.chunks) {
+      sum += chunk.sum;
+      measured -= chunk.unmeasured;
+    }
+    return measured > 0 ? sum / measured : undefined;
   }
 
   has(key: K): boolean {
@@ -122,14 +161,14 @@ export class ItemIndex<K extends ItemKey = ItemKey> {
     return this.chunks[c]!.keys[index - this.firsts[c]!]!;
   }
 
-  /** Returns the height of the item at `index`. */
+  /** Returns the height of the item at `index`: its measured height, or else the estimate. */
   heightAt(index: number): number {
     this.assertItem(index);
     const c = this.chunkAt(index);
-    return this.chunks[c]!.heights[index - this.firsts[c]!]!;
+    return this.heightOf(this.chunks[c]!.heights[index - this.firsts[c]!]!);
   }
 
-  /** Sets the height of the item at `index`. */
+  /** Records the measured height of the item at `index`. */
   setHeight(index: number, height: number): void {
     this.assertItem(index);
     assertHeight(height);
@@ -144,14 +183,13 @@ export class ItemIndex<K extends ItemKey = ItemKey> {
 
   /**
    * Inserts items so that the first of them ends up at `index`. Use `0` to
-   * prepend and `length` to append. `heights` is either one height per key or
-   * a single height shared by all of them, such as an estimate for items that
-   * have not been measured yet.
+   * prepend and `length` to append. `heights` gives one measured height per
+   * key; without it the items are not measured yet.
    */
-  insert(index: number, keys: readonly K[], heights: number | ArrayLike<number>): void {
+  insert(index: number, keys: readonly K[], heights?: ArrayLike<number>): void {
     this.assertPosition(index);
     this.assertNewKeys(keys);
-    assertHeights(heights, keys.length);
+    if (heights) assertHeights(heights, keys.length);
     const added = keys.length;
     if (added === 0) return;
 
@@ -240,7 +278,7 @@ export class ItemIndex<K extends ItemKey = ItemKey> {
     const heights = this.chunks[c]!.heights;
     const pos = index - this.firsts[c]!;
     let offset = this.offsets[c]!;
-    for (let i = 0; i < pos; i++) offset += heights[i]!;
+    for (let i = 0; i < pos; i++) offset += this.heightOf(heights[i]!);
     return offset;
   }
 
@@ -261,7 +299,7 @@ export class ItemIndex<K extends ItemKey = ItemKey> {
     const target = offset - this.offsets[c]!;
     let bottom = 0;
     for (let i = 0; i < used; i++) {
-      bottom += chunk.heights[i]!;
+      bottom += this.heightOf(chunk.heights[i]!);
       if (bottom > target) return this.firsts[c]! + i;
     }
     // Only reachable through floating-point rounding at a chunk boundary.
@@ -281,6 +319,11 @@ export class ItemIndex<K extends ItemKey = ItemKey> {
     // `last` is the item under the bottom edge; it only counts if part of it
     // lies above that edge.
     return { start, end: this.offsetOf(last) < bottom ? last + 1 : last };
+  }
+
+  /** Turns a stored height into the height the item counts as. */
+  private heightOf(stored: number): number {
+    return Number.isNaN(stored) ? this.estimate : stored;
   }
 
   /** Throws unless `index` is the position of an existing item. */
@@ -349,11 +392,17 @@ export class ItemIndex<K extends ItemKey = ItemKey> {
         // Recomputed from scratch, never adjusted by deltas, so rounding
         // errors cannot build up over many updates.
         let sum = 0;
-        for (let i = 0; i < chunk.keys.length; i++) sum += chunk.heights[i]!;
+        let unmeasured = 0;
+        for (let i = 0; i < chunk.keys.length; i++) {
+          const height = chunk.heights[i]!;
+          if (Number.isNaN(height)) unmeasured++;
+          else sum += height;
+        }
         chunk.sum = sum;
+        chunk.unmeasured = unmeasured;
         chunk.stale = false;
       }
-      offset += chunk.sum;
+      offset += chunk.sum + chunk.unmeasured * this.estimate;
       offsets[c + 1] = offset;
     }
     offsets.length = chunks.length + 1;
@@ -375,6 +424,7 @@ export class ItemIndex<K extends ItemKey = ItemKey> {
         heights: new Float64Array(this.chunkCapacity),
         at: 0, // Assigned by `renumber`.
         sum: 0,
+        unmeasured: 0,
         stale: true,
       };
       chunk.heights.set(heights.subarray(at, at + size));
@@ -436,24 +486,20 @@ function assertHeight(height: number): void {
   }
 }
 
-function assertHeights(heights: number | ArrayLike<number>, count: number): void {
-  if (typeof heights === "number") {
-    assertHeight(heights);
-    return;
-  }
+function assertHeights(heights: ArrayLike<number>, count: number): void {
   if (heights.length !== count) {
     throw new RangeError(`Expected ${count} height(s), got ${heights.length}`);
   }
   for (let i = 0; i < count; i++) assertHeight(heights[i]!);
 }
 
-/** Writes `count` heights into `target` starting at `at`. */
+/** Writes the heights of `count` new items into `target` starting at `at`: `NaN` for each if none are given. */
 function writeHeights(
   target: Float64Array,
   at: number,
-  heights: number | ArrayLike<number>,
+  heights: ArrayLike<number> | undefined,
   count: number,
 ): void {
-  if (typeof heights === "number") target.fill(heights, at, at + count);
-  else target.set(heights, at);
+  if (heights) target.set(heights, at);
+  else target.fill(Number.NaN, at, at + count);
 }

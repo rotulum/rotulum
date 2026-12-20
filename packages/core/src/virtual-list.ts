@@ -17,7 +17,11 @@ export interface VirtualListOptions<K extends ItemKey = ItemKey> {
    * return a function to call when the item leaves the rendered range.
    */
   renderItem: (key: K, element: HTMLElement) => void | (() => void);
-  /** Height, in pixels, assumed for an item until it has been rendered and measured. Defaults to 40. */
+  /**
+   * Height, in pixels, assumed for the items before any of them has been
+   * rendered and measured. After that, an item that has not been measured is
+   * assumed to be as tall as the measured ones are on average. Defaults to 40.
+   */
   estimatedItemHeight?: number;
   /** Distance, in pixels, rendered beyond the top and the bottom of the viewport. Defaults to 200. */
   overscan?: number;
@@ -43,6 +47,14 @@ export interface VirtualListOptions<K extends ItemKey = ItemKey> {
    */
   headroom?: number;
 }
+
+/**
+ * How far the average measured height may drift from the estimate, as a
+ * fraction of the estimate, before the estimate follows. Following every
+ * measurement would resize all unmeasured items, and the scrollbar with them,
+ * over and over.
+ */
+const ESTIMATE_TOLERANCE = 0.05;
 
 interface RenderedItem {
   element: HTMLElement;
@@ -91,14 +103,13 @@ interface Anchor<K> {
 export class VirtualList<K extends ItemKey = ItemKey> {
   private readonly scroller: HTMLElement;
   private readonly renderItem: VirtualListOptions<K>["renderItem"];
-  private readonly estimatedItemHeight: number;
   private readonly overscan: number;
   private readonly loadThreshold: number;
   private readonly headroom: number;
 
   private readonly before: EdgeLoader;
   private readonly after: EdgeLoader;
-  private readonly index = new ItemIndex<K>();
+  private readonly index: ItemIndex<K>;
   private readonly track = createPart("track", "position: relative;");
   private readonly slice = createPart("slice", "position: absolute; top: 0; left: 0; right: 0;");
   private readonly rendered = new Map<K, RenderedItem>();
@@ -136,7 +147,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     assertDistance("headroom", headroom);
     this.scroller = scroller;
     this.renderItem = renderItem;
-    this.estimatedItemHeight = estimatedItemHeight;
+    this.index = new ItemIndex<K>({ estimatedHeight: estimatedItemHeight });
     this.overscan = overscan;
     this.loadThreshold = loadThreshold;
     this.headroom = headroom;
@@ -175,7 +186,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
    * prepend and `items.length` to append.
    */
   insert(index: number, keys: readonly K[]): void {
-    this.keepingAnchor(() => this.index.insert(index, keys, this.estimatedItemHeight));
+    this.keepingAnchor(() => this.index.insert(index, keys));
     this.render();
   }
 
@@ -244,6 +255,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
         const at = key === undefined ? -1 : this.index.indexOf(key);
         if (at >= 0) this.index.setHeight(at, size.blockSize);
       }
+      this.updateEstimate();
     });
     this.place();
     if (this.activity.idle) this.rebase();
@@ -252,6 +264,18 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     // same frame, which browsers reject as a resize loop. Do it next frame.
     if (!sameRange(this.visibleRange(), this.range)) this.scheduleRender();
   };
+
+  /** Assumes unmeasured items to be as tall as the measured ones are on average. */
+  private updateEstimate(): void {
+    const average = this.index.averageMeasuredHeight;
+    // An average of 0 is no guess to go by: every unmeasured item would fit
+    // into the viewport at once.
+    if (!average) return;
+    const estimate = this.index.estimatedHeight;
+    if (Math.abs(average - estimate) > estimate * ESTIMATE_TOLERANCE) {
+      this.index.estimatedHeight = average;
+    }
+  }
 
   /**
    * Applies a change to the items and moves them the opposite way by however
