@@ -16,6 +16,20 @@ export interface ItemRange {
   end: number;
 }
 
+/** The part of an {@link ItemIndex} that only reads. */
+export type ReadonlyItemIndex<K extends ItemKey = ItemKey> = Pick<
+  ItemIndex<K>,
+  | "length"
+  | "totalHeight"
+  | "has"
+  | "indexOf"
+  | "keyAt"
+  | "heightAt"
+  | "offsetOf"
+  | "indexAt"
+  | "range"
+>;
+
 interface Chunk<K> {
   /** Keys of the items in this chunk, in order. */
   keys: K[];

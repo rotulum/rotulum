@@ -22,6 +22,7 @@ export default defineConfig({
         test: {
           name: "browser",
           include: [allTests],
+          setupFiles: ["packages/core/test/setup.browser.ts"],
           browser: {
             enabled: true,
             headless: true,
