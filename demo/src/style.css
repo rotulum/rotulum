@@ -30,6 +30,24 @@ body {
   overscroll-behavior: none;
 }
 
+/* The page that shows a list scrolling with the page scrolls, of course. */
+html.page-scroll,
+html.page-scroll body {
+  height: auto;
+  overflow: visible;
+  overscroll-behavior: auto;
+}
+
+html.page-scroll main {
+  height: auto;
+}
+
+.list {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
 main {
   display: flex;
   flex-direction: column;
