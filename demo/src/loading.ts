@@ -1,12 +1,5 @@
 import { VirtualList } from "@rotulum/core";
-import {
-  ESTIMATED_MESSAGE_HEIGHT,
-  bindActions,
-  countScrollWrites,
-  keysFrom,
-  renderMessage,
-  showStats,
-} from "./shared.js";
+import { bindActions, countScrollWrites, keysFrom, renderMessage, showStats } from "./shared.js";
 import "./style.css";
 
 /** The conversation holds the messages with these keys. Only a part is loaded at any time. */
@@ -30,7 +23,6 @@ let highestKey = 99;
 
 const list = new VirtualList<number>({
   scroller,
-  estimatedItemHeight: ESTIMATED_MESSAGE_HEIGHT,
   renderItem: renderMessage,
   ...(headroom === null ? {} : { headroom: Number(headroom) }),
   async loadBefore() {

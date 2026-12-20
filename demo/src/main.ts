@@ -1,6 +1,5 @@
 import { VirtualList } from "@rotulum/core";
 import {
-  ESTIMATED_MESSAGE_HEIGHT,
   bindActions,
   countScrollWrites,
   firstVisible,
@@ -15,11 +14,7 @@ const BATCH = 20;
 
 const scroller = document.querySelector<HTMLElement>("#scroller")!;
 const scrollWrites = countScrollWrites(scroller);
-const list = new VirtualList<number>({
-  scroller,
-  estimatedItemHeight: ESTIMATED_MESSAGE_HEIGHT,
-  renderItem: renderMessage,
-});
+const list = new VirtualList<number>({ scroller, renderItem: renderMessage });
 
 // Keys grow downwards from 0 and shrink upwards from -1, so they stay unique.
 let lowestKey = 0;

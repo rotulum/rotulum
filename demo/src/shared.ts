@@ -1,12 +1,5 @@
 import { messageFor } from "./messages.js";
 
-/**
- * Roughly the average height of a message, in pixels: about 93 in a wide
- * window and 117 on a phone. The further off the estimate, the more the list
- * has to make up for as items are measured.
- */
-export const ESTIMATED_MESSAGE_HEIGHT = 100;
-
 /** Fills a list item with the message for `key`. */
 export function renderMessage(key: number, element: HTMLElement): void {
   const { author, hue, text } = messageFor(key);
