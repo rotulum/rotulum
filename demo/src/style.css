@@ -16,8 +16,18 @@
   box-sizing: border-box;
 }
 
+/*
+ * The page itself never scrolls; only the list does. Without this, a touch
+ * that starts with the list at its first or last item moves the whole page,
+ * and for as long as the page bounces back, further touches move it too: the
+ * list seems stuck.
+ */
+html,
 body {
+  height: 100%;
   margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 main {
@@ -111,6 +121,8 @@ button[aria-pressed="true"] {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* A scroll that reaches either end of the list stays in the list. */
+  overscroll-behavior: contain;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -145,4 +157,46 @@ button[aria-pressed="true"] {
 .message p {
   margin: 2px 0 0;
   overflow-wrap: anywhere;
+}
+
+/* On a phone, leave most of the screen to the list. */
+@media (max-width: 600px) {
+  main {
+    gap: 8px;
+    padding: 10px 10px 6px;
+  }
+
+  h1 {
+    display: none;
+  }
+
+  header p {
+    display: none;
+  }
+
+  nav {
+    margin: 0;
+  }
+
+  button {
+    padding: 4px 8px;
+    font-size: 13px;
+  }
+
+  .stats {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+  }
+
+  .stats div {
+    padding: 3px 6px;
+  }
+
+  .stats dt {
+    font-size: 10px;
+  }
+
+  .stats dd {
+    font-size: 12px;
+  }
 }
