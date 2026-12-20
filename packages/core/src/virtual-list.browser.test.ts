@@ -1,6 +1,6 @@
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { userEvent } from "vitest/browser";
-import { mountScroller, nextFrames } from "../test/dom.js";
+import { appendBlock, mountScroller, nextFrames } from "../test/dom.js";
 import {
   ESTIMATE,
   VIEWPORT,
@@ -18,7 +18,7 @@ import {
   settle,
   viewportTop,
 } from "../test/list-harness.js";
-import type { Harness } from "../test/list-harness.js";
+import type { Harness, ListOptions } from "../test/list-harness.js";
 import { VirtualList } from "./virtual-list.js";
 
 test("renders only the items near the viewport, as soon as they are inserted", () => {
@@ -203,16 +203,54 @@ test("keeps measured heights while the scroller is hidden", async () => {
 test("destroy removes everything the list added", async () => {
   const scroller = mountScroller(VIEWPORT);
   scroller.style.overflowAnchor = "auto";
+  scroller.style.overscrollBehaviorY = "none";
   const disposed: number[] = [];
   const list = new VirtualList<number>({ scroller, renderItem: (key) => () => disposed.push(key) });
   list.insert(0, [1, 2, 3]);
   expect(scroller.style.overflowAnchor).toBe("none");
+  expect(scroller.style.overscrollBehaviorY).toBe("contain");
 
   list.destroy();
 
   expect(scroller.childElementCount).toBe(0);
   expect(disposed).toEqual([1, 2, 3]);
   expect(scroller.style.overflowAnchor).toBe("auto");
+  expect(scroller.style.overscrollBehaviorY).toBe("none");
+});
+
+/**
+ * Puts a list into a scrollable page and scrolls the list to its end, so that
+ * a further scroll down either stays in the list or moves the page.
+ */
+async function createListAtItsEndInAPage(options: ListOptions): Promise<{ page: HTMLElement; scroller: HTMLElement }> {
+  const harness = createList(50, () => ESTIMATE, options);
+  const { scroller } = harness;
+  const page = document.createElement("div");
+  page.style.cssText = "height: 400px; overflow-y: auto;";
+  document.body.append(page);
+  onTestFinished(() => page.remove());
+  page.append(scroller);
+  appendBlock(page, 1_000);
+
+  scroller.scrollTop = 50 * ESTIMATE;
+  await settle(harness);
+  await scrollingStopped();
+  expect(scroller.scrollTop).toBe(50 * ESTIMATE - VIEWPORT);
+  return { page, scroller };
+}
+
+test("a scroll that reaches the end of the list stays in the list", async () => {
+  const { page, scroller } = await createListAtItsEndInAPage({});
+  await userEvent.wheel(scroller, { delta: { y: 300 } });
+  await nextFrames(10);
+  expect(page.scrollTop).toBe(0);
+});
+
+test("a scroll that reaches the end of the list carries on into the page when asked to", async () => {
+  const { page, scroller } = await createListAtItsEndInAPage({ containOverscroll: false });
+  expect(scroller.style.overscrollBehaviorY).toBe("");
+  await userEvent.wheel(scroller, { delta: { y: 300 } });
+  await expect.poll(() => page.scrollTop).toBe(300);
 });
 
 test("rejects invalid options", () => {

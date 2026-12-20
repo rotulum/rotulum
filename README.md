@@ -32,17 +32,11 @@ list.remove(3); // by position; list.items.indexOf(id) finds it
 
 Item heights need not be known. Each item is measured when it is rendered, and the ones not yet rendered are assumed to be as tall as the measured ones are on average.
 
-The scroller is yours to style. On touch devices, keep scrolls inside it:
+The scroller is yours to style; it needs a height and `overflow-y: auto`.
 
-```css
-#messages {
-  height: 100%;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-```
+A scroll that reaches the first or the last item stays in the list: the list gives the scroller `overscroll-behavior-y: contain`. Without it, such a scroll carries on into the page behind the list, and on iOS a page that is bouncing back keeps taking the touches that follow, so the list seems stuck. Pass `containOverscroll: false` for a list that should hand over to the page it sits in.
 
-Without `overscroll-behavior`, a touch that starts while the list is at its first or last item scrolls the page behind it. On iOS the page then bounces, and until it has settled further touches move the page as well, so the list seems stuck. If the page is not meant to scroll at all, also give `html` and `body` `overflow: hidden` and `overscroll-behavior: none`.
+That covers touches that start on the list. If the page is not meant to scroll at all, also give `html` and `body` `overflow: hidden` and `overscroll-behavior: none`, so that a touch elsewhere cannot make it bounce either.
 
 ## Target spec
 

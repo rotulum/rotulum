@@ -121,8 +121,6 @@ button[aria-pressed="true"] {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  /* A scroll that reaches either end of the list stays in the list. */
-  overscroll-behavior: contain;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;

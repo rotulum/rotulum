@@ -46,6 +46,15 @@ export interface VirtualListOptions<K extends ItemKey = ItemKey> {
    * Defaults to 50000.
    */
   headroom?: number;
+  /**
+   * Whether a scroll that reaches the first or the last item stays in the
+   * list, by giving the scroller `overscroll-behavior-y: contain`. Otherwise
+   * such a scroll carries on into the page behind the list, and on iOS a page
+   * that is bouncing back keeps taking the touches that follow, so the list
+   * seems stuck. Turn it off for a list that is meant to hand over to the
+   * page it sits in. Defaults to true.
+   */
+  containOverscroll?: boolean;
 }
 
 /**
@@ -126,7 +135,8 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   private base = 0;
   /** Handle of the animation frame a render is scheduled for, or 0. */
   private scheduledRender = 0;
-  private readonly overflowAnchorBefore: string;
+  /** Puts back the inline styles of the scroller that the list replaced. */
+  private readonly restoreScrollerStyles: (() => void)[] = [];
 
   constructor(options: VirtualListOptions<K>) {
     const {
@@ -136,6 +146,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
       overscan = 200,
       loadThreshold = 2000,
       headroom = 50_000,
+      containOverscroll = true,
     } = options;
     if (!(estimatedItemHeight > 0) || estimatedItemHeight === Infinity) {
       throw new RangeError(
@@ -160,8 +171,10 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     // The browser's own scroll anchoring would also move the scroll position
     // when items above the viewport change height. That is done here instead,
     // so that every browser behaves the same.
-    this.overflowAnchorBefore = scroller.style.overflowAnchor;
-    scroller.style.overflowAnchor = "none";
+    this.restoreScrollerStyles.push(overrideStyle(scroller, "overflowAnchor", "none"));
+    if (containOverscroll) {
+      this.restoreScrollerStyles.push(overrideStyle(scroller, "overscrollBehaviorY", "contain"));
+    }
 
     this.track.append(this.slice);
     scroller.append(this.track);
@@ -207,7 +220,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     this.resizeObserver.disconnect();
     for (const [key, item] of this.rendered) this.unmount(key, item);
     this.track.remove();
-    this.scroller.style.overflowAnchor = this.overflowAnchorBefore;
+    for (const restore of this.restoreScrollerStyles) restore();
   }
 
   /** Brings the document in line with the scroll position and the items. */
@@ -399,6 +412,19 @@ function createPart(name: "track" | "slice" | "item", style: string): HTMLElemen
   element.dataset.rotulum = name;
   element.style.cssText = style;
   return element;
+}
+
+/** Sets an inline style and returns a function that puts the previous value back. */
+function overrideStyle(
+  element: HTMLElement,
+  property: "overflowAnchor" | "overscrollBehaviorY",
+  value: string,
+): () => void {
+  const before = element.style[property];
+  element.style[property] = value;
+  return () => {
+    element.style[property] = before;
+  };
 }
 
 function assertDistance(name: string, value: number): void {
