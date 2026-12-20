@@ -4,8 +4,11 @@ import "./style.css";
 
 const INITIAL_COUNT = 100_000;
 const BATCH = 20;
+/** How often "Keep prepending" adds a batch, in milliseconds. */
+const AUTO_INTERVAL = 700;
 
 const scroller = document.querySelector<HTMLElement>("#scroller")!;
+const scrollWrites = countScrollWrites(scroller);
 
 const list = new VirtualList<number>({
   scroller,
@@ -49,13 +52,43 @@ const actions: Record<string, () => void> = {
   },
 };
 
+// Prepends on a timer, to see how the list copes with items arriving above
+// the viewport in the middle of a scroll.
+let autoTimer = 0;
+actions.auto = () => {
+  if (autoTimer) clearInterval(autoTimer);
+  autoTimer = autoTimer ? 0 : window.setInterval(actions.prepend!, AUTO_INTERVAL);
+  document.querySelector('[data-action="auto"]')!.setAttribute("aria-pressed", String(autoTimer !== 0));
+};
+
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-action]")) {
   button.addEventListener("click", actions[button.dataset.action!]!);
 }
 
-/** The position of the item at the top edge of the viewport. */
+/** The position of the first item that reaches below the top edge of the viewport. */
 function firstVisible(): number {
-  return list.items.indexAt(scroller.scrollTop);
+  const top = scroller.getBoundingClientRect().top;
+  const messages = Array.from(scroller.querySelectorAll('[data-rotulum="item"]'));
+  const visible = messages.findIndex((message) => message.getBoundingClientRect().bottom > top);
+  return list.renderedRange.start + Math.max(0, visible);
+}
+
+/**
+ * Counts how often the scroll position of `element` is written by a script.
+ * The list should not do that while a scroll is in progress.
+ */
+function countScrollWrites(element: HTMLElement): () => number {
+  const native = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+  let count = 0;
+  Object.defineProperty(element, "scrollTop", {
+    configurable: true,
+    get: () => native.get!.call(element),
+    set(value: number) {
+      count++;
+      native.set!.call(element, value);
+    },
+  });
+  return () => count;
 }
 
 function keys(first: number, count: number): number[] {
@@ -67,6 +100,7 @@ const stats = {
   rendered: stat("rendered"),
   range: stat("range"),
   height: stat("height"),
+  writes: stat("writes"),
 };
 
 function stat(name: string): HTMLElement {
@@ -80,6 +114,7 @@ function showStats(): void {
   stats.rendered.textContent = format.format(scroller.querySelectorAll(".message").length);
   stats.range.textContent = `${format.format(start)} – ${format.format(end)}`;
   stats.height.textContent = `${format.format(Math.round(list.items.totalHeight))} px`;
+  stats.writes.textContent = format.format(scrollWrites());
   requestAnimationFrame(showStats);
 }
 showStats();

@@ -60,6 +60,12 @@ button:hover {
   border-color: var(--muted);
 }
 
+button[aria-pressed="true"] {
+  color: var(--surface);
+  background: var(--text);
+  border-color: var(--text);
+}
+
 .stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));

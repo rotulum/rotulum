@@ -18,6 +18,7 @@
         <button type="button" data-action="append">Append 20</button>
         <button type="button" data-action="insert">Insert in view</button>
         <button type="button" data-action="remove">Remove first visible</button>
+        <button type="button" data-action="auto" aria-pressed="false">Keep prepending</button>
       </div>
 
       <dl class="stats">
@@ -25,6 +26,7 @@
         <div><dt>In the document</dt><dd data-stat="rendered"></dd></div>
         <div><dt>Rendered range</dt><dd data-stat="range"></dd></div>
         <div><dt>Total height</dt><dd data-stat="height"></dd></div>
+        <div><dt>Scroll position writes</dt><dd data-stat="writes"></dd></div>
       </dl>
 
       <div class="scroller" id="scroller"></div>
