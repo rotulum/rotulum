@@ -1,2 +1,2 @@
-/** Default number of items per chunk in the height index. */
-export const DEFAULT_CHUNK_SIZE = 32;
+export { HeightIndex } from "./height-index.js";
+export type { HeightIndexOptions } from "./height-index.js";
