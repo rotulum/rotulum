@@ -1,5 +1,6 @@
 import { ItemIndex } from "./item-index.js";
 import type { ItemKey, ItemRange, ReadonlyItemIndex } from "./item-index.js";
+import { ScrollActivity } from "./scroll-activity.js";
 
 /** Options for {@link VirtualList}. */
 export interface VirtualListOptions<K extends ItemKey = ItemKey> {
@@ -48,8 +49,16 @@ interface Anchor<K> {
  * ResizeObserver, and the measured height replaces the estimate.
  *
  * What is on screen stays where it is when anything above it changes: items
- * are added, removed or measured at another height than was assumed. The list
- * then scrolls by the same amount, so the first visible item does not move.
+ * are added, removed or measured at another height than was assumed. Such a
+ * change moves the first visible item within the list, and the list makes up
+ * for it in one of two ways:
+ *
+ * - While the user is scrolling, it moves the items the other way inside the
+ *   track (`base`). The scroll position is left alone, because writing it
+ *   would fight with the scroll in progress.
+ * - Once scrolling has stopped, it puts the items back where they belong and
+ *   scrolls by the same amount in a single step, which looks like nothing
+ *   happened.
  */
 export class VirtualList<K extends ItemKey = ItemKey> {
   private readonly scroller: HTMLElement;
@@ -63,8 +72,15 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   private readonly rendered = new Map<K, RenderedItem>();
   private readonly keyOfElement = new WeakMap<Element, K>();
   private readonly resizeObserver: ResizeObserver;
+  private readonly activity: ScrollActivity;
   /** The items currently in the document. */
   private range: ItemRange = { start: 0, end: 0 };
+  /**
+   * Where the first item starts within the track: 0 when everything is where
+   * it belongs. Changes above the viewport that happen during a scroll are
+   * added up here until the scroll is over.
+   */
+  private base = 0;
   /** Handle of the animation frame a render is scheduled for, or 0. */
   private scheduledRender = 0;
   private readonly overflowAnchorBefore: string;
@@ -93,6 +109,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     this.track.append(this.slice);
     scroller.append(this.track);
     scroller.addEventListener("scroll", this.render, { passive: true });
+    this.activity = new ScrollActivity(scroller, this.rebase);
     this.resizeObserver = new ResizeObserver(this.onResize);
     this.resizeObserver.observe(scroller);
   }
@@ -127,6 +144,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   destroy(): void {
     this.cancelScheduledRender();
     this.scroller.removeEventListener("scroll", this.render);
+    this.activity.destroy();
     this.resizeObserver.disconnect();
     for (const [key, item] of this.rendered) this.unmount(key, item);
     this.track.remove();
@@ -157,7 +175,8 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     }
 
     this.range = range;
-    this.placeSlice();
+    this.place();
+    if (this.activity.idle) this.rebase();
   };
 
   /**
@@ -177,7 +196,8 @@ export class VirtualList<K extends ItemKey = ItemKey> {
         if (at >= 0) this.index.setHeight(at, size.blockSize);
       }
     });
-    this.placeSlice();
+    this.place();
+    if (this.activity.idle) this.rebase();
 
     // Mounting items here would make the observer report them within the
     // same frame, which browsers reject as a resize loop. Do it next frame.
@@ -185,8 +205,9 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   };
 
   /**
-   * Applies a change to the items and then scrolls by however far it moved
-   * the first visible item, so that item stays where it is on screen.
+   * Applies a change to the items and moves them the opposite way by however
+   * far the change moved the first visible item, so that item stays where it
+   * is on screen. The caller places the result.
    *
    * `removed` names the positions the change is about to remove. If the first
    * visible item is one of them, the first item after them is held instead.
@@ -194,30 +215,56 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   private keepingAnchor(change: () => void, removed?: ItemRange): void {
     const anchor = this.findAnchor(removed);
     change();
-    // The track has to grow before the browser accepts a position further down.
-    this.track.style.height = `${this.index.totalHeight}px`;
-    if (!anchor) return;
-    const shift = this.index.offsetOf(this.index.indexOf(anchor.key)) - anchor.offset;
-    if (shift !== 0) this.scroller.scrollTop += shift;
+    if (anchor) this.base -= this.index.offsetOf(this.index.indexOf(anchor.key)) - anchor.offset;
   }
 
+  /**
+   * Puts the items back where they belong in the track and scrolls by the
+   * same amount, so nothing moves on screen. Only to be called while the user
+   * is not scrolling.
+   */
+  private readonly rebase = (): void => {
+    // Not worth a write: the scroll position cannot hold fractions this small.
+    if (Math.abs(this.base) < 1) return;
+    const wanted = this.scroller.scrollTop - this.base;
+    this.base = 0;
+    // The track has to reach its new height before the browser accepts a
+    // position further down.
+    this.place();
+    this.scroller.scrollTop = wanted;
+    // The browser rounds the position. Keep the remainder, or the items would
+    // shift by that fraction of a pixel. A larger difference means the
+    // position ran into the start or the end, and there is nothing to keep.
+    const rounding = this.scroller.scrollTop - wanted;
+    if (rounding !== 0 && Math.abs(rounding) < 1) {
+      this.base = rounding;
+      this.place();
+    }
+  };
+
   private findAnchor(removed?: ItemRange): Anchor<K> | undefined {
-    let at = this.index.indexAt(this.scroller.scrollTop);
+    let at = this.index.indexAt(this.position);
     if (removed && at >= removed.start && at < removed.end) at = removed.end;
     if (at < 0 || at >= this.index.length) return undefined;
     return { key: this.index.keyAt(at), offset: this.index.offsetOf(at) };
   }
 
+  /** How far the top edge of the viewport is below the start of the first item. */
+  private get position(): number {
+    return this.scroller.scrollTop - this.base;
+  }
+
   /** The items that intersect the viewport, extended by the overscan. */
   private visibleRange(): ItemRange {
-    const top = this.scroller.scrollTop;
+    const top = this.position;
     const bottom = top + this.scroller.clientHeight;
     return this.index.range(top - this.overscan, bottom + this.overscan);
   }
 
-  /** Moves the slice to the first rendered item. */
-  private placeSlice(): void {
-    this.slice.style.top = `${this.index.offsetOf(this.range.start)}px`;
+  /** Sizes the track and moves the slice to the first rendered item. */
+  private place(): void {
+    this.track.style.height = `${Math.max(0, this.base + this.index.totalHeight)}px`;
+    this.slice.style.top = `${this.base + this.index.offsetOf(this.range.start)}px`;
   }
 
   private mount(key: K, before: Element | null): void {

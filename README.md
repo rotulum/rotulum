@@ -6,7 +6,7 @@
 
 A bidirectional virtual infinite scroll library, in the style of Discord and Slack.
 
-> Status: early development. The list renders only the visible items, measures them, and keeps what is on screen in place when content above it changes. It cannot load more items on its own yet, and momentum scrolling in Safari has not been verified.
+> Status: early development. The list renders only the visible items, measures them, and keeps what is on screen in place when content above it changes, without writing the scroll position while a scroll is in progress. It cannot load more items on its own yet, and momentum scrolling on iOS Safari still has to be verified on a device.
 
 ## Target spec
 
