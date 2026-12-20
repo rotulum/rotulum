@@ -1,0 +1,15 @@
+{
+  "name": "@rotulum/demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@rotulum/core": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "^8.4.4"
+  }
+}

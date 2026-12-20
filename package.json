@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:node": "vitest run --project node",
     "test:browser": "vitest run --project \"browser*\"",
-    "test:watch": "vitest --project node"
+    "test:watch": "vitest --project node",
+    "demo": "pnpm --filter @rotulum/demo dev"
   },
   "devDependencies": {
     "@vitest/browser-playwright": "5.1.2",

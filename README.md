@@ -6,7 +6,7 @@
 
 A bidirectional virtual infinite scroll library, in the style of Discord and Slack.
 
-> Status: early development. The item index (keys, heights, offsets and visible range) is implemented; scrolling and rendering are not.
+> Status: early development. The list renders only the visible items and measures them. It does not yet hold the scroll position steady when content above the viewport changes, and it cannot load more items on its own.
 
 ## Target spec
 
@@ -36,7 +36,7 @@ A bidirectional virtual infinite scroll library, in the style of Discord and Sla
 
 | Package | Description | Status |
 | --- | --- | --- |
-| `@rotulum/core` | Framework-free core in TypeScript and DOM | item index only |
+| `@rotulum/core` | Framework-free core in TypeScript and DOM | in progress |
 | `@rotulum/react` | React adapter on top of the core | planned |
 
 The core has no framework dependency. React and other libraries attach to it through adapters.
@@ -51,6 +51,7 @@ pnpm exec playwright install chromium webkit   # once: download the test browser
 pnpm test        # run all tests
 pnpm typecheck   # type-check all packages
 pnpm build       # build all packages to dist/
+pnpm demo        # open the demo page, running against the library's source
 ```
 
 ### Testing
