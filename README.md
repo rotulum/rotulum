@@ -6,7 +6,42 @@
 
 A bidirectional virtual infinite scroll library, in the style of Discord and Slack.
 
-> Status: early development. The list renders only the visible items, measures them, and keeps what is on screen in place when content above it changes, without writing the scroll position while a scroll is in progress. It cannot load more items on its own yet, and momentum scrolling on iOS Safari still has to be verified on a device.
+> Status: early development. The list renders only the visible items, measures them, loads more at either end, and keeps what is on screen in place when content above it changes, without writing the scroll position while a scroll is in progress. Momentum scrolling on iOS Safari still has to be verified on a device, and the API will change.
+
+## Usage
+
+```ts
+import { VirtualList } from "@rotulum/core";
+
+const list = new VirtualList<string>({
+  scroller: document.querySelector("#messages")!, // an element with a height and `overflow-y: auto`
+  estimatedItemHeight: 80,
+  renderItem(id, element) {
+    element.textContent = messages.get(id)!.text;
+  },
+  // Called when the user scrolls near the first item. Resolves to whether there may be more.
+  async loadBefore() {
+    const older = await fetchOlderMessages();
+    list.insert(0, older.map((message) => message.id));
+    return older.length > 0;
+  },
+});
+
+list.insert(0, initialIds); // any position: 0 prepends, list.items.length appends
+list.remove(3); // by position; list.items.indexOf(id) finds it
+```
+
+The scroller is yours to style. On touch devices, keep scrolls inside it:
+
+```css
+#messages {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+```
+
+Without `overscroll-behavior`, a touch that starts while the list is at its first or last item scrolls the page behind it. On iOS the page then bounces, and until it has settled further touches move the page as well, so the list seems stuck. If the page is not meant to scroll at all, also give `html` and `body` `overflow: hidden` and `overscroll-behavior: none`.
 
 ## Target spec
 

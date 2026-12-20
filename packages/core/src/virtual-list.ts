@@ -1,3 +1,5 @@
+import { EdgeLoader } from "./edge-loader.js";
+import type { LoadMore } from "./edge-loader.js";
 import { ItemIndex } from "./item-index.js";
 import type { ItemKey, ItemRange, ReadonlyItemIndex } from "./item-index.js";
 import { ScrollActivity } from "./scroll-activity.js";
@@ -19,6 +21,27 @@ export interface VirtualListOptions<K extends ItemKey = ItemKey> {
   estimatedItemHeight?: number;
   /** Distance, in pixels, rendered beyond the top and the bottom of the viewport. Defaults to 200. */
   overscan?: number;
+  /**
+   * Loads items that come before the first one and inserts them at position
+   * 0. Called when the viewport comes within `loadThreshold` of the first
+   * item, one call at a time. It returns, or resolves to, whether there may be
+   * still more to load; after `false` it is not called again. It must not
+   * fail: an error ends loading at that end.
+   */
+  loadBefore?: LoadMore;
+  /** Like `loadBefore`, for items that come after the last one. */
+  loadAfter?: LoadMore;
+  /** How close, in pixels, the viewport has to come to an end of the list for more to be loaded there. Defaults to 2000. */
+  loadThreshold?: number;
+  /**
+   * Empty space, in pixels, kept above the first item for as long as
+   * `loadBefore` may have more. Items that arrive during a scroll move into
+   * this space, so the scroll carries on into them; it is refilled once the
+   * scroll is over. A single scroll can take in this much and no more, and it
+   * can also run this far past the first item while a request is slow.
+   * Defaults to 50000.
+   */
+  headroom?: number;
 }
 
 interface RenderedItem {
@@ -59,13 +82,22 @@ interface Anchor<K> {
  * - Once scrolling has stopped, it puts the items back where they belong and
  *   scrolls by the same amount in a single step, which looks like nothing
  *   happened.
+ *
+ * Items loaded before the first one are such a change. They are above the
+ * scrollable area until the scroll is over, unless there is room for them: so
+ * while more can be loaded there, the first item rests `headroom` pixels into
+ * the track instead of at its top.
  */
 export class VirtualList<K extends ItemKey = ItemKey> {
   private readonly scroller: HTMLElement;
   private readonly renderItem: VirtualListOptions<K>["renderItem"];
   private readonly estimatedItemHeight: number;
   private readonly overscan: number;
+  private readonly loadThreshold: number;
+  private readonly headroom: number;
 
+  private readonly before: EdgeLoader;
+  private readonly after: EdgeLoader;
   private readonly index = new ItemIndex<K>();
   private readonly track = createPart("track", "position: relative;");
   private readonly slice = createPart("slice", "position: absolute; top: 0; left: 0; right: 0;");
@@ -76,9 +108,9 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   /** The items currently in the document. */
   private range: ItemRange = { start: 0, end: 0 };
   /**
-   * Where the first item starts within the track: 0 when everything is where
-   * it belongs. Changes above the viewport that happen during a scroll are
-   * added up here until the scroll is over.
+   * Where the first item starts within the track. Changes above the viewport
+   * that happen during a scroll move it; when the scroll is over it goes back
+   * to `restingBase`.
    */
   private base = 0;
   /** Handle of the animation frame a render is scheduled for, or 0. */
@@ -86,19 +118,33 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   private readonly overflowAnchorBefore: string;
 
   constructor(options: VirtualListOptions<K>) {
-    const { scroller, renderItem, estimatedItemHeight = 40, overscan = 200 } = options;
+    const {
+      scroller,
+      renderItem,
+      estimatedItemHeight = 40,
+      overscan = 200,
+      loadThreshold = 2000,
+      headroom = 50_000,
+    } = options;
     if (!(estimatedItemHeight > 0) || estimatedItemHeight === Infinity) {
       throw new RangeError(
         `estimatedItemHeight must be a finite number above 0, got ${estimatedItemHeight}`,
       );
     }
-    if (!(overscan >= 0) || overscan === Infinity) {
-      throw new RangeError(`overscan must be a finite number of at least 0, got ${overscan}`);
-    }
+    assertDistance("overscan", overscan);
+    assertDistance("loadThreshold", loadThreshold);
+    assertDistance("headroom", headroom);
     this.scroller = scroller;
     this.renderItem = renderItem;
     this.estimatedItemHeight = estimatedItemHeight;
     this.overscan = overscan;
+    this.loadThreshold = loadThreshold;
+    this.headroom = headroom;
+
+    // A finished request may leave the viewport still close to that end.
+    const checkAgain = (): void => this.scheduleRender();
+    this.before = new EdgeLoader(options.loadBefore, checkAgain);
+    this.after = new EdgeLoader(options.loadAfter, checkAgain);
 
     // The browser's own scroll anchoring would also move the scroll position
     // when items above the viewport change height. That is done here instead,
@@ -143,6 +189,8 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   /** Removes everything the list added to the scroller. The list cannot be used afterwards. */
   destroy(): void {
     this.cancelScheduledRender();
+    this.before.stop();
+    this.after.stop();
     this.scroller.removeEventListener("scroll", this.render);
     this.activity.destroy();
     this.resizeObserver.disconnect();
@@ -177,6 +225,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     this.range = range;
     this.place();
     if (this.activity.idle) this.rebase();
+    this.loadNearEnds();
   };
 
   /**
@@ -224,10 +273,17 @@ export class VirtualList<K extends ItemKey = ItemKey> {
    * is not scrolling.
    */
   private readonly rebase = (): void => {
+    const viewportHeight = this.scroller.clientHeight;
+    // A scroller without height is not on screen and cannot be scrolled.
+    if (viewportHeight === 0) return;
+    const shift = this.restingBase - this.base;
+    // The user stopped above the first item with none in view, which only
+    // room kept free above it allows. Show the first item instead of nothing.
+    const stranded = this.position + viewportHeight <= 0;
     // Not worth a write: the scroll position cannot hold fractions this small.
-    if (Math.abs(this.base) < 1) return;
-    const wanted = this.scroller.scrollTop - this.base;
-    this.base = 0;
+    if (!stranded && Math.abs(shift) < 1) return;
+    const wanted = stranded ? this.restingBase : this.scroller.scrollTop + shift;
+    this.base += shift;
     // The track has to reach its new height before the browser accepts a
     // position further down.
     this.place();
@@ -237,10 +293,26 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     // position ran into the start or the end, and there is nothing to keep.
     const rounding = this.scroller.scrollTop - wanted;
     if (rounding !== 0 && Math.abs(rounding) < 1) {
-      this.base = rounding;
+      this.base += rounding;
       this.place();
     }
   };
+
+  /** Where the first item belongs within the track when nothing is being made up for. */
+  private get restingBase(): number {
+    return this.before.hasMore && this.index.length > 0 ? this.headroom : 0;
+  }
+
+  /** Asks for more items at each end of the list that the viewport has come close to. */
+  private loadNearEnds(): void {
+    const viewportHeight = this.scroller.clientHeight;
+    // An empty list has no ends to be close to, and a scroller without height
+    // is not on screen.
+    if (this.index.length === 0 || viewportHeight === 0) return;
+    const top = this.position;
+    if (top < this.loadThreshold) this.before.request();
+    if (this.index.totalHeight - top - viewportHeight < this.loadThreshold) this.after.request();
+  }
 
   private findAnchor(removed?: ItemRange): Anchor<K> | undefined {
     let at = this.index.indexAt(this.position);
@@ -264,6 +336,9 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   /** Sizes the track and moves the slice to the first rendered item. */
   private place(): void {
     this.track.style.height = `${Math.max(0, this.base + this.index.totalHeight)}px`;
+    // Never less than a viewport from the first item down, so that a short
+    // list can still be scrolled until its first item is at the top.
+    this.track.style.minHeight = `calc(100% + ${this.base}px)`;
     this.slice.style.top = `${this.base + this.index.offsetOf(this.range.start)}px`;
   }
 
@@ -300,6 +375,12 @@ function createPart(name: "track" | "slice" | "item", style: string): HTMLElemen
   element.dataset.rotulum = name;
   element.style.cssText = style;
   return element;
+}
+
+function assertDistance(name: string, value: number): void {
+  if (!(value >= 0) || value === Infinity) {
+    throw new RangeError(`${name} must be a finite number of at least 0, got ${value}`);
+  }
 }
 
 function sameRange(a: ItemRange, b: ItemRange): boolean {
