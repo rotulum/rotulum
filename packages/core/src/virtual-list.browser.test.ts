@@ -396,6 +396,37 @@ test("removing everything from the first visible item on scrolls back to what is
   expect(list.renderedRange).toEqual({ start: 0, end: 10 });
 });
 
+test("the item cut off by the top edge can change height without moving what is below it", async () => {
+  const harness = await createScrolledList();
+  const { list, scroller, resize } = harness;
+  // Item 25 has its first 20px above the top edge. Item 26 is the first to start in view.
+  expect(viewportTop(scroller, 26)).toBe(20);
+
+  resize(25, 100);
+
+  await expect.poll(() => list.items.heightAt(25)).toBe(100);
+  await settle(harness);
+  expect(viewportTop(scroller, 26)).toBeCloseTo(20, 1);
+  expect(viewportTop(scroller, 25)).toBeCloseTo(-80, 1);
+});
+
+test("an item taller than the viewport is held by its top when nothing else starts in view", async () => {
+  const harness = createList(50, (key) => (key === 5 ? 900 : ESTIMATE));
+  const { list, scroller, resize } = harness;
+  for (const scrollTop of [0, 250, 5 * ESTIMATE + 300]) {
+    scroller.scrollTop = scrollTop;
+    await settle(harness);
+  }
+  await scrollingStopped();
+  // Item 5 fills the viewport: it starts 300px above it and ends 300px below it.
+  const before = viewportTop(scroller, 5);
+
+  resize(5, 1_000);
+
+  await expect.poll(() => list.items.heightAt(5)).toBe(1_000);
+  expect(viewportTop(scroller, 5)).toBeCloseTo(before, 1);
+});
+
 test("an item above the viewport that changes height does not move the view", async () => {
   const harness = await createScrolledList();
   const { list, scroller, resize } = harness;

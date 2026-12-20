@@ -199,6 +199,31 @@ describe("keys", () => {
     expect(index.has("c")).toBe(false);
   });
 
+  test("gives an item another key without moving or resizing it", () => {
+    const index = new ItemIndex<string>({ chunkCapacity: 4 });
+    index.insert(0, ["a", "b", "c", "d", "e", "f"], [10, 20, 30, 40, 50, 60]);
+
+    index.setKey(4, "E");
+
+    expect(keysOf(index)).toEqual(["a", "b", "c", "d", "E", "f"]);
+    expect(heightsOf(index)).toEqual([10, 20, 30, 40, 50, 60]);
+    expect(index.indexOf("E")).toBe(4);
+    expect(index.has("e")).toBe(false);
+    // The old key is free again, and the new one is taken.
+    index.insert(0, ["e"]);
+    expect(() => index.insert(0, ["E"])).toThrow("Duplicate key: E");
+    expect(index.indexOf("E")).toBe(5);
+  });
+
+  test("leaves an item alone when given the key it has, and rejects one that is taken", () => {
+    const index = new ItemIndex<string>();
+    index.insert(0, ["a", "b"]);
+    index.setKey(0, "a");
+    expect(() => index.setKey(0, "b")).toThrow("Duplicate key: b");
+    expect(() => index.setKey(2, "c")).toThrow(RangeError);
+    expect(keysOf(index)).toEqual(["a", "b"]);
+  });
+
   test("rejects NaN as a key", () => {
     const index = new ItemIndex<number>();
     expect(() => index.insert(0, [Number.NaN])).toThrow(TypeError);
@@ -493,9 +518,14 @@ describe("random operations match a plain list", () => {
         plain.measured.splice(at, count);
       } else if (roll < 0.85) {
         setHeight();
-      } else if (roll < 0.9) {
+      } else if (roll < 0.88) {
         plain.estimate = Math.floor(random() * 60);
         index.estimatedHeight = plain.estimate;
+      } else if (roll < 0.9) {
+        const at = Math.floor(random() * plain.keys.length);
+        removedKeys.push(plain.keys[at]!);
+        plain.keys[at] = nextKey++;
+        index.setKey(at, plain.keys[at]!);
       } else {
         // A burst of updates with no read in between, like a batch of measurements.
         const burst = Math.floor(random() * 30) + 1;

@@ -1,0 +1,311 @@
+/** What a chat needs on top of a list: updating items, going to an item, and staying at the end. */
+import { expect, test } from "vitest";
+import {
+  ESTIMATE,
+  VIEWPORT,
+  bodyOf,
+  countScrollWrites,
+  createList,
+  firstVisibleKey,
+  holdMouse,
+  itemElements,
+  keysFrom,
+  renderedKeys,
+  scrollingStopped,
+  settle,
+  viewportTop,
+} from "../test/list-harness.js";
+import type { Harness, ListOptions } from "../test/list-harness.js";
+
+/** How far the bottom of the item `key`, `height` tall, is above the bottom edge of the viewport. */
+function gapBelow(scroller: HTMLElement, key: number, height: number): number {
+  return scroller.clientHeight - (viewportTop(scroller, key) + height);
+}
+
+test("update renders an item again, into the same emptied element", async () => {
+  const harness = createList(5);
+  const { list, scroller, disposed } = harness;
+  await settle(harness);
+  const element = itemElements(scroller)[2]!;
+  const oldBody = bodyOf(scroller, 2);
+
+  list.update(2);
+
+  expect(itemElements(scroller)[2]).toBe(element);
+  expect(element.childElementCount).toBe(1);
+  expect(bodyOf(scroller, 2)).not.toBe(oldBody);
+  expect(disposed).toEqual([2]);
+});
+
+test("update with a key gives the item that key, in the same place and at the same height", async () => {
+  const harness = createList(5);
+  const { list, scroller, disposed } = harness;
+  await settle(harness);
+  const element = itemElements(scroller)[2]!;
+
+  list.update(2, 100);
+
+  expect(renderedKeys(scroller)).toEqual([0, 1, 100, 3, 4]);
+  expect(itemElements(scroller)[2]).toBe(element);
+  expect(list.items.indexOf(100)).toBe(2);
+  expect(list.items.has(2)).toBe(false);
+  expect(list.items.heightAt(2)).toBe(50);
+  expect(disposed).toEqual([2]);
+
+  // From now on it is item 100 in every respect: it stays mounted when the
+  // list renders again, and is cleaned up under that key.
+  list.insert(list.items.length, [200]);
+  expect(itemElements(scroller)[2]).toBe(element);
+  list.remove(2);
+  expect(disposed).toEqual([2, 100]);
+});
+
+test("an updated item that comes out at another height is measured again", async () => {
+  const harness = createList(5, (key) => (key >= 100 ? 90 : 50));
+  const { list, scroller } = harness;
+  await settle(harness);
+
+  list.update(2, 100);
+
+  await expect.poll(() => list.items.heightAt(2)).toBe(90);
+  expect(viewportTop(scroller, 3)).toBe(50 + 50 + 90);
+});
+
+test("update of an item that is not rendered only changes its key", () => {
+  const { list, disposed } = createList(10_000);
+  list.update(5_000, -1);
+  expect(list.items.indexOf(-1)).toBe(5_000);
+  list.update(5_000);
+  expect(disposed).toEqual([]);
+});
+
+test("update rejects a key that is taken and leaves the item as it was", () => {
+  const { list, scroller, disposed } = createList(5);
+  expect(() => list.update(2, 3)).toThrow("Duplicate key: 3");
+  expect(() => list.update(5)).toThrow(RangeError);
+  expect(renderedKeys(scroller)).toEqual([0, 1, 2, 3, 4]);
+  expect(disposed).toEqual([]);
+});
+
+// From here on: going to an item.
+
+test("scrollToIndex puts an item at the top of the viewport, however tall its neighbours turn out to be", async () => {
+  // Real heights between 30px and 90px against an estimate of 40px.
+  const harness = createList(10_000, (key) => 30 + (key % 5) * 15);
+  const { list, scroller } = harness;
+
+  list.scrollToIndex(5_000);
+
+  // The item is rendered at once. The items above it are measured before the
+  // next paint, and made up for.
+  expect(bodyOf(scroller, 5_000)).not.toBeNull();
+  await settle(harness);
+  await scrollingStopped();
+  expect(viewportTop(scroller, 5_000)).toBeCloseTo(0, 1);
+  expect(firstVisibleKey(harness)).toBe(5_000);
+});
+
+test("scrollToIndex goes as far as the list can be scrolled", async () => {
+  const harness = createList(200, () => ESTIMATE);
+  const { list, scroller } = harness;
+  list.scrollToIndex(199);
+  expect(scroller.scrollTop).toBe(200 * ESTIMATE - VIEWPORT);
+  expect(() => list.scrollToIndex(201)).toThrow(RangeError);
+});
+
+test("scrollToStart goes to the first item, which is below the headroom while more can be loaded", async () => {
+  const options: ListOptions = { headroom: 1_000, loadBefore: () => new Promise(() => {}) };
+  const harness = createList(200, () => ESTIMATE, options);
+  const { list, scroller } = harness;
+  scroller.scrollTop = 1_000 + 3_000;
+  await settle(harness);
+
+  list.scrollToStart();
+
+  expect(scroller.scrollTop).toBe(1_000);
+  expect(viewportTop(scroller, 0)).toBe(0);
+});
+
+test("scrollToEnd goes to the end and, when following it, stays there as the last items are measured", async () => {
+  // Every item is 60px tall, 20px more than first assumed.
+  const harness = createList(1_000, () => 60, { followEnd: true });
+  const { list, scroller } = harness;
+
+  list.scrollToEnd();
+  await settle(harness);
+  await scrollingStopped();
+
+  expect(gapBelow(scroller, 999, 60)).toBeCloseTo(0, 1);
+  expect(scroller.scrollTop).toBe(scroller.scrollHeight - VIEWPORT);
+});
+
+// From here on: staying at the end.
+
+/** A list of 200 items of 40px that follows its end and has been scrolled there. */
+async function createListAtItsEnd(options: ListOptions = {}): Promise<Harness> {
+  const harness = createList(200, () => ESTIMATE, { followEnd: true, ...options });
+  harness.list.scrollToEnd();
+  await settle(harness);
+  await scrollingStopped();
+  expect(gapBelow(harness.scroller, 199, ESTIMATE)).toBe(0);
+  return harness;
+}
+
+test("a list at its end stays there when items are added at the end", async () => {
+  const harness = await createListAtItsEnd();
+  const { list, scroller } = harness;
+
+  list.insert(list.items.length, [1_000, 1_001]);
+
+  expect(gapBelow(scroller, 1_001, ESTIMATE)).toBe(0);
+  await settle(harness);
+  await scrollingStopped();
+  expect(gapBelow(scroller, 1_001, ESTIMATE)).toBe(0);
+  expect(scroller.scrollTop).toBe(202 * ESTIMATE - VIEWPORT);
+});
+
+test("a list that follows its end starts there", async () => {
+  // Every item is 60px tall, 20px more than first assumed.
+  const harness = createList(200, () => 60, { followEnd: true });
+  await settle(harness);
+  await scrollingStopped();
+  expect(gapBelow(harness.scroller, 199, 60)).toBeCloseTo(0, 1);
+});
+
+test("a list stays at its end when the viewport shrinks right after the list got there", async () => {
+  // As when the page around a new list is still being laid out.
+  const harness = createList(200, () => 60, { followEnd: true });
+  const { scroller } = harness;
+
+  scroller.style.height = "283px";
+  await settle(harness);
+  await scrollingStopped();
+
+  expect(gapBelow(scroller, 199, 60)).toBeCloseTo(0, 1);
+});
+
+test("a list at its end stays there when the viewport changes size", async () => {
+  const harness = await createListAtItsEnd();
+  const { scroller } = harness;
+
+  // Smaller, as when a keyboard or a taller toolbar takes room away.
+  scroller.style.height = "180px";
+  await expect.poll(() => gapBelow(scroller, 199, ESTIMATE)).toBe(0);
+
+  scroller.style.height = "420px";
+  await expect.poll(() => gapBelow(scroller, 199, ESTIMATE)).toBe(0);
+  await settle(harness);
+  expect(gapBelow(scroller, 199, ESTIMATE)).toBe(0);
+});
+
+test("a list follows its end again once it has been scrolled back there", async () => {
+  const harness = await createListAtItsEnd();
+  const { list, scroller } = harness;
+  scroller.scrollTop -= 500;
+  await settle(harness);
+  list.insert(list.items.length, [1_000]);
+  await scrollingStopped();
+  expect(scroller.scrollTop).toBe(200 * ESTIMATE - VIEWPORT - 500);
+
+  scroller.scrollTop = 1_000_000;
+  await settle(harness);
+  list.insert(list.items.length, [1_001]);
+
+  expect(gapBelow(scroller, 1_001, ESTIMATE)).toBe(0);
+});
+
+test("a list at its end stays there when its last item grows", async () => {
+  const harness = await createListAtItsEnd();
+  const { list, scroller, resize } = harness;
+
+  resize(199, 140);
+
+  await expect.poll(() => list.items.heightAt(199)).toBe(140);
+  expect(gapBelow(scroller, 199, 140)).toBe(0);
+});
+
+test("following the end does not write the scroll position during a scroll", async () => {
+  const harness = await createListAtItsEnd();
+  const { list, scroller } = harness;
+  const release = holdMouse(scroller);
+  const scrollWrites = countScrollWrites(scroller);
+
+  list.insert(list.items.length, keysFrom(1_000, 3));
+
+  expect(gapBelow(scroller, 1_002, ESTIMATE)).toBe(0);
+  await scrollingStopped();
+  expect(scrollWrites()).toBe(0);
+
+  release();
+  await expect.poll(() => scrollWrites()).toBe(1);
+  expect(gapBelow(scroller, 1_002, ESTIMATE)).toBe(0);
+});
+
+test("a list that is not at its end does not move when items are added at the end", async () => {
+  const harness = await createListAtItsEnd();
+  const { list, scroller } = harness;
+  scroller.scrollTop -= 500;
+  await settle(harness);
+  await scrollingStopped();
+  const scrollTop = scroller.scrollTop;
+  const scrollWrites = countScrollWrites(scroller);
+
+  list.insert(list.items.length, [1_000]);
+  await scrollingStopped();
+
+  expect(scroller.scrollTop).toBe(scrollTop);
+  expect(scrollWrites()).toBe(0);
+});
+
+test("a list that does not fill the viewport grows downwards, and follows its end once it does", async () => {
+  const harness = createList(2, () => ESTIMATE, { followEnd: true });
+  const { list, scroller } = harness;
+  holdMouse(scroller);
+
+  // Seven items are 280px: still less than the 300px viewport.
+  list.insert(list.items.length, keysFrom(1_000, 5));
+  expect(viewportTop(scroller, 0)).toBe(0);
+
+  // Nine items are 360px: the end has passed the bottom of the viewport.
+  list.insert(list.items.length, keysFrom(2_000, 2));
+  expect(gapBelow(scroller, 2_001, ESTIMATE)).toBe(0);
+});
+
+test("a list does not follow its end while more can be loaded after it", async () => {
+  const harness = await createListAtItsEnd({ loadAfter: () => new Promise(() => {}) });
+  const { list, scroller } = harness;
+  const scrollTop = scroller.scrollTop;
+
+  list.insert(list.items.length, [1_000]);
+  await scrollingStopped();
+
+  expect(scroller.scrollTop).toBe(scrollTop);
+});
+
+test("a list does not follow its end unless asked to", async () => {
+  const harness = await createListAtItsEnd({ followEnd: false });
+  const { list, scroller } = harness;
+  const scrollTop = scroller.scrollTop;
+
+  list.insert(list.items.length, [1_000]);
+  await scrollingStopped();
+
+  expect(scroller.scrollTop).toBe(scrollTop);
+});
+
+test("a message shown before it is confirmed keeps the list at its end when it is confirmed", async () => {
+  // The confirmed message, key 500, is taller than the pending one, key -1.
+  const harness = await createListAtItsEnd();
+  const { list, scroller, resize } = harness;
+  resize(500, 70);
+
+  list.insert(list.items.length, [-1]);
+  expect(gapBelow(scroller, -1, ESTIMATE)).toBe(0);
+  await settle(harness);
+
+  list.update(list.items.indexOf(-1), 500);
+
+  await expect.poll(() => list.items.heightAt(200)).toBe(70);
+  expect(renderedKeys(scroller).at(-1)).toBe(500);
+  expect(gapBelow(scroller, 500, 70)).toBe(0);
+});

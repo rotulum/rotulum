@@ -161,6 +161,23 @@ export class ItemIndex<K extends ItemKey = ItemKey> {
     return this.chunks[c]!.keys[index - this.firsts[c]!]!;
   }
 
+  /**
+   * Gives the item at `index` another key. Its place and its height stay as
+   * they are.
+   */
+  setKey(index: number, key: K): void {
+    this.assertItem(index);
+    const c = this.chunkAt(index);
+    const chunk = this.chunks[c]!;
+    const pos = index - this.firsts[c]!;
+    const previous = chunk.keys[pos]!;
+    if (key === previous) return;
+    this.assertNewKeys([key]);
+    this.chunkOfKey.delete(previous);
+    chunk.keys[pos] = key;
+    this.chunkOfKey.set(key, chunk);
+  }
+
   /** Returns the height of the item at `index`: its measured height, or else the estimate. */
   heightAt(index: number): number {
     this.assertItem(index);

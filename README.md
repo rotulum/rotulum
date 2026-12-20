@@ -6,7 +6,7 @@
 
 A bidirectional virtual infinite scroll library, in the style of Discord and Slack.
 
-> Status: early development. The list renders only the visible items, measures them, loads more at either end, and keeps what is on screen in place when content above it changes, without writing the scroll position while a scroll is in progress. That holds up under momentum scrolling on iOS Safari for a list in a scroller of its own; a list that scrolls with the page has not been tried on a phone. The API will change.
+> Status: early development. The list renders only the visible items, measures them, loads more at either end, and keeps what is on screen in place when content above it changes, without writing the scroll position while a scroll is in progress. A list can follow its end the way a chat does. All of this holds up under momentum scrolling on iOS Safari for a list in a scroller of its own; a list that scrolls with the page and the chat features have not been tried on a phone. The API will change.
 
 ## Usage
 
@@ -37,6 +37,30 @@ The scroller is yours to style; it needs a height and `overflow-y: auto`.
 A scroll that reaches the first or the last item stays in the list: the list gives the scroller `overscroll-behavior-y: contain`. Without it, such a scroll carries on into the page behind the list, and on iOS a page that is bouncing back keeps taking the touches that follow, so the list seems stuck. Pass `containOverscroll: false` for a list that should hand over to the page it sits in.
 
 That covers touches that start on the list. If the page is not meant to scroll at all, also give `html` and `body` `overflow: hidden` and `overscroll-behavior: none`, so that a touch elsewhere cannot make it bounce either.
+
+### A chat
+
+```ts
+const list = new VirtualList<string>({
+  scroller,
+  renderItem,
+  loadBefore, // older messages
+  followEnd: true,
+});
+list.insert(0, latestIds); // an empty list is at its end, so this one starts at the latest message
+```
+
+With `followEnd`, a list that has been scrolled to its end stays there until the user scrolls away: when a message arrives, when a message turns out taller than assumed, and when the viewport changes size. A list that is somewhere else is left alone, so a reader of older messages is not pulled away.
+
+A message can be shown before the server has confirmed it, and take its final id afterwards without leaving its place:
+
+```ts
+list.insert(list.items.length, [temporaryId]); // shown at once, as pending
+const message = await send(text);
+list.update(list.items.indexOf(temporaryId), message.id); // same place, same element, rendered again
+```
+
+`update(index)` without an id renders an item again after its content changed. `scrollToStart()`, `scrollToEnd()` and `scrollToIndex(index)` move the viewport.
 
 ### Scrolling with the page
 

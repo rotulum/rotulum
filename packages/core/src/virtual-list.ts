@@ -65,6 +65,16 @@ export interface VirtualListOptions<K extends ItemKey = ItemKey> {
    * Defaults to true.
    */
   containOverscroll?: boolean;
+  /**
+   * Whether a list that has been scrolled to its end stays there until it is
+   * scrolled away again: when items are added or turn out taller than
+   * assumed, and when the viewport changes size. That is what a chat does
+   * when a message arrives. Such a list also starts at its end, since an
+   * empty list is at its end. It does not apply while `loadAfter` may have
+   * more, because the end of the list is then not the end of what there is.
+   * Defaults to false.
+   */
+  followEnd?: boolean;
 }
 
 /**
@@ -119,6 +129,9 @@ interface Anchor<K> {
  * scrollable area until the scroll is over, unless there is room for them: so
  * while more can be loaded there, the first item rests `headroom` pixels into
  * the track instead of at its top.
+ *
+ * With `followEnd`, a list that was scrolled to its end keeps its end at the
+ * bottom of the viewport instead of holding its first visible item still.
  */
 export class VirtualList<K extends ItemKey = ItemKey> {
   private readonly viewport: Viewport;
@@ -126,6 +139,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   private readonly overscan: number;
   private readonly loadThreshold: number;
   private readonly headroom: number;
+  private readonly followEnd: boolean;
 
   private readonly before: EdgeLoader;
   private readonly after: EdgeLoader;
@@ -144,6 +158,15 @@ export class VirtualList<K extends ItemKey = ItemKey> {
    * to `restingBase`.
    */
   private base = 0;
+  /**
+   * Whether the viewport was at the end of the list when it was last
+   * scrolled. Not whether it is now: the list or the viewport may have changed
+   * size since, and a list that follows its end then has to catch up. An empty
+   * list is at its end.
+   */
+  private atEnd = true;
+  /** The scroll position as the list last saw or set it. */
+  private lastScrollTop: number;
   /** Handle of the animation frame a render is scheduled for, or 0. */
   private scheduledRender = 0;
   /** Puts back the inline styles of the scroller that the list replaced. */
@@ -159,6 +182,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
       loadThreshold = 2000,
       headroom = 50_000,
       containOverscroll = true,
+      followEnd = false,
     } = options;
     if (!(estimatedItemHeight > 0) || estimatedItemHeight === Infinity) {
       throw new RangeError(
@@ -176,6 +200,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     this.overscan = overscan;
     this.loadThreshold = loadThreshold;
     this.headroom = headroom;
+    this.followEnd = followEnd;
 
     // A finished request may leave the viewport still close to that end.
     this.before = new EdgeLoader(options.loadBefore, this.scheduleRender);
@@ -185,6 +210,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     // when items above the viewport change height. That is done here instead,
     // so that every browser behaves the same.
     const { scrollElement, eventTarget } = this.viewport;
+    this.lastScrollTop = scrollElement.scrollTop;
     this.restoreScrollerStyles.push(overrideStyle(scrollElement, "overflowAnchor", "none"));
     if (scroller && containOverscroll) {
       this.restoreScrollerStyles.push(overrideStyle(scroller, "overscrollBehaviorY", "contain"));
@@ -192,10 +218,10 @@ export class VirtualList<K extends ItemKey = ItemKey> {
 
     this.track.append(this.slice);
     container.append(this.track);
-    eventTarget.addEventListener("scroll", this.render, { passive: true });
+    eventTarget.addEventListener("scroll", this.onScroll, { passive: true });
     this.activity = new ScrollActivity(eventTarget, this.rebase);
     this.resizeObserver = new ResizeObserver(this.onItemsResize);
-    this.stopWatchingViewport = this.viewport.onResize(this.scheduleRender);
+    this.stopWatchingViewport = this.viewport.onResize(this.onViewportResize);
   }
 
   /** The items of the list: their keys, positions, heights and offsets. */
@@ -224,12 +250,54 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     this.render();
   }
 
+  /**
+   * Renders the item at `index` again, for example after its content changed.
+   * Its element is emptied first. With `key`, the item also goes by that key
+   * from now on: a message that was shown before the server confirmed it can
+   * take its final id without leaving its place. The item keeps the height it
+   * had until it has been measured again.
+   */
+  update(index: number, key: K = this.index.keyAt(index)): void {
+    const previous = this.index.keyAt(index);
+    this.index.setKey(index, key);
+    const item = this.rendered.get(previous);
+    if (!item) return;
+    item.dispose?.();
+    item.element.replaceChildren();
+    this.rendered.delete(previous);
+    this.rendered.set(key, item);
+    this.keyOfElement.set(item.element, key);
+    item.dispose = this.renderItem(key, item.element) ?? undefined;
+  }
+
+  /**
+   * Scrolls until the item at `index` is at the top of the viewport, or as
+   * close to it as the list can be scrolled.
+   */
+  scrollToIndex(index: number): void {
+    this.scrollBy(this.index.offsetOf(index) - this.position);
+  }
+
+  /** Scrolls to the first item. */
+  scrollToStart(): void {
+    this.scrollToIndex(0);
+  }
+
+  /**
+   * Scrolls to the end of the list. Where that is depends on items that may
+   * not have been measured yet; with `followEnd` the list stays at its end as
+   * they are, otherwise it can come to rest a little short of it.
+   */
+  scrollToEnd(): void {
+    this.scrollBy(this.index.totalHeight - this.viewport.height() - this.position);
+  }
+
   /** Removes everything the list added to the page. The list cannot be used afterwards. */
   destroy(): void {
     this.cancelScheduledRender();
     this.before.stop();
     this.after.stop();
-    this.viewport.eventTarget.removeEventListener("scroll", this.render);
+    this.viewport.eventTarget.removeEventListener("scroll", this.onScroll);
     this.activity.destroy();
     this.stopWatchingViewport();
     this.resizeObserver.disconnect();
@@ -237,6 +305,26 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     this.track.remove();
     for (const restore of this.restoreScrollerStyles) restore();
   }
+
+  private readonly onScroll = (): void => {
+    const scrollTop = this.viewport.scrollElement.scrollTop;
+    // A scroll event for a position the list set itself says nothing about
+    // where the user wants to be. It can even mislead: by the time it
+    // arrives, the list or the viewport may have changed size.
+    if (scrollTop !== this.lastScrollTop) {
+      this.lastScrollTop = scrollTop;
+      this.atEnd = this.isAtEnd();
+    }
+    this.render();
+  };
+
+  private readonly onViewportResize = (): void => {
+    if (this.followsEnd()) {
+      this.keepEndInView();
+      this.place();
+    }
+    this.scheduleRender();
+  };
 
   /** Brings the document in line with the scroll position and the items. */
   private readonly render = (): void => {
@@ -306,17 +394,67 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   }
 
   /**
-   * Applies a change to the items and moves them the opposite way by however
-   * far the change moved the first visible item, so that item stays where it
-   * is on screen. The caller places the result.
+   * Applies a change to the items and moves them so that what should stay
+   * where it is on screen does: the end of the list when the list follows it,
+   * and otherwise the first visible item. The caller places the result.
    *
-   * `removed` names the positions the change is about to remove. If the first
-   * visible item is one of them, the first item after them is held instead.
+   * `removed` names the positions the change is about to remove.
    */
   private keepingAnchor(change: () => void, removed?: ItemRange): void {
+    if (this.followsEnd()) {
+      change();
+      this.keepEndInView();
+      return;
+    }
     const anchor = this.findAnchor(removed);
     change();
     if (anchor) this.base -= this.index.offsetOf(this.index.indexOf(anchor.key)) - anchor.offset;
+  }
+
+  /**
+   * Picks the item to hold still: the first one that starts in view. The item
+   * cut off by the top edge is passed over, so that when its own height
+   * changes, what is below it stays put and only its hidden top moves. If no
+   * item starts in view, or the list ends there, it is that item after all.
+   * An item that is about to be removed gives way to the first one after the
+   * removed ones.
+   */
+  private findAnchor(removed?: ItemRange): Anchor<K> | undefined {
+    // What the user is looking at is not in the list: nothing to hold.
+    if (this.isAboveList()) return undefined;
+    const top = this.position;
+    const length = this.index.length;
+    let at = this.index.indexAt(top);
+    const next = at + 1;
+    const cutOff = at >= 0 && this.index.offsetOf(at) < top;
+    if (cutOff && next < length && this.index.offsetOf(next) < top + this.viewport.height()) at = next;
+    if (removed && at >= removed.start && at < removed.end) at = removed.end;
+    if (at < 0 || at >= length) return undefined;
+    return { key: this.index.keyAt(at), offset: this.index.offsetOf(at) };
+  }
+
+  /** Whether the list is to keep its end at the bottom of the viewport. */
+  private followsEnd(): boolean {
+    return this.followEnd && this.atEnd && !this.after.hasMore;
+  }
+
+  /** How far the end of the list is below the bottom edge of the viewport. Negative when it is above it. */
+  private distanceToEnd(): number {
+    return this.index.totalHeight - this.position - this.viewport.height();
+  }
+
+  private isAtEnd(): boolean {
+    return this.distanceToEnd() <= 1;
+  }
+
+  /**
+   * Moves the items up until the end of the list is at the bottom edge of the
+   * viewport, if it has gone below that edge. When it has come away from the
+   * edge instead, the list either does not fill the viewport or the browser
+   * closes the gap, because the scroll position is then past its limit.
+   */
+  private keepEndInView(): void {
+    this.base -= Math.max(0, this.distanceToEnd());
   }
 
   /**
@@ -341,17 +479,15 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     const stranded = position + this.viewport.height() <= 0;
     // Not worth a write: the scroll position cannot hold fractions this small.
     if (!stranded && Math.abs(shift) < 1) return;
-    const { scrollElement } = this.viewport;
-    const wanted = scrollElement.scrollTop + shift - (stranded ? position : 0);
+    const wanted = this.viewport.scrollElement.scrollTop + shift - (stranded ? position : 0);
     this.base += shift;
     // The track has to reach its new height before the browser accepts a
     // position further down.
     this.place();
-    scrollElement.scrollTop = wanted;
     // The browser rounds the position. Keep the remainder, or the items would
     // shift by that fraction of a pixel. A larger difference means the
     // position ran into the start or the end, and there is nothing to keep.
-    const rounding = scrollElement.scrollTop - wanted;
+    const rounding = this.setScrollTop(wanted) - wanted;
     if (rounding !== 0 && Math.abs(rounding) < 1) {
       this.base += rounding;
       this.place();
@@ -376,15 +512,6 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   /** Whether the list is laid out: not hidden, and not in a scroller without height. */
   private isOnScreen(): boolean {
     return this.viewport.height() > 0 && this.track.getClientRects().length > 0;
-  }
-
-  private findAnchor(removed?: ItemRange): Anchor<K> | undefined {
-    // What the user is looking at is not in the list: nothing to hold.
-    if (this.isAboveList()) return undefined;
-    let at = this.index.indexAt(this.position);
-    if (removed && at >= removed.start && at < removed.end) at = removed.end;
-    if (at < 0 || at >= this.index.length) return undefined;
-    return { key: this.index.keyAt(at), offset: this.index.offsetOf(at) };
   }
 
   /**
@@ -428,6 +555,21 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     // not cover what comes before the list.
     this.track.style.clipPath = this.base < 0 ? "inset(0 -100vw -100vh -100vw)" : "";
     this.slice.style.top = `${this.base + this.index.offsetOf(this.range.start)}px`;
+  }
+
+  /** Scrolls by `distance` and renders what is there, without waiting for the scroll event. */
+  private scrollBy(distance: number): void {
+    this.setScrollTop(this.viewport.scrollElement.scrollTop + distance);
+    this.atEnd = this.isAtEnd();
+    this.render();
+  }
+
+  /** Sets the scroll position and returns what the browser made of it. */
+  private setScrollTop(wanted: number): number {
+    const { scrollElement } = this.viewport;
+    scrollElement.scrollTop = wanted;
+    this.lastScrollTop = scrollElement.scrollTop;
+    return this.lastScrollTop;
   }
 
   private mount(key: K, before: Element | null): void {
