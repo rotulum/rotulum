@@ -1,5 +1,6 @@
 import { ItemIndex } from "./item-index.js";
 import type { ItemKey, ItemRange, ReadonlyItemIndex } from "./item-index.js";
+import { PullGesture } from "./pull-gesture.js";
 import { ScrollActivity } from "./scroll-activity.js";
 import { elementViewport, pageViewport } from "./viewport.js";
 import type { Viewport } from "./viewport.js";
@@ -88,6 +89,15 @@ export interface VirtualListOptions<K extends ItemKey = ItemKey> {
    * Defaults to false.
    */
   followEnd?: boolean;
+  /**
+   * Called while the user pulls the list down by touch with its start already
+   * in view, as in "pull to refresh": with how far the list has moved, and
+   * once more when the finger lifts. The list goes back by itself. What a pull
+   * is for is up to the caller: typically to load what comes before the first
+   * item, if the pull went far enough, in place of `onStartReached`. Only for
+   * a list with a scroller of its own; a page has the browser's own pull.
+   */
+  onPull?: (pull: PullState) => void;
   /** Called when `atEnd` changes. */
   onAtEndChange?: (atEnd: boolean) => void;
   /** Called when `visibleRange` changes. */
@@ -105,6 +115,13 @@ const ESTIMATE_TOLERANCE = 0.05;
 interface RenderedItem {
   element: HTMLElement;
   dispose: (() => void) | undefined;
+}
+
+/** How far a pull has moved the list, and whether the finger has just lifted. */
+export interface PullState {
+  /** How far the list is moved down, in pixels. On release, how far it was. */
+  distance: number;
+  released: boolean;
 }
 
 /** Where in the viewport `scrollToIndex` puts an item. */
@@ -193,6 +210,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   private readonly keyOfElement = new WeakMap<Element, K>();
   private readonly resizeObserver: ResizeObserver;
   private readonly activity: ScrollActivity;
+  private readonly pullGesture: PullGesture | undefined;
   /** The items currently in the document. */
   private range: ItemRange = { start: 0, end: 0 };
   /**
@@ -268,6 +286,14 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     container.append(this.track);
     eventTarget.addEventListener("scroll", this.onScroll, { passive: true });
     this.activity = new ScrollActivity(eventTarget, this.rebase);
+    const { onPull } = options;
+    if (scroller && onPull) {
+      this.pullGesture = new PullGesture(scroller, {
+        canStart: () => scroller.scrollTop <= 0 && this.position <= 1,
+        onMove: (distance) => this.showPull(onPull, { distance, released: false }),
+        onEnd: (distance) => this.showPull(onPull, { distance, released: true }),
+      });
+    }
     this.resizeObserver = new ResizeObserver(this.onItemsResize);
     this.stopWatchingViewport = this.viewport.onResize(this.onViewportResize);
   }
@@ -386,6 +412,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     this.cancelScheduledRender();
     this.viewport.eventTarget.removeEventListener("scroll", this.onScroll);
     this.activity.destroy();
+    this.pullGesture?.destroy();
     this.stopWatchingViewport();
     this.resizeObserver.disconnect();
     for (const [key, item] of this.rendered) this.unmount(key, item);
@@ -610,6 +637,14 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   /** Where the first item belongs within the track when nothing is being made up for. */
   private get restingBase(): number {
     return this.moreBefore && this.index.length > 0 ? this.headroom : 0;
+  }
+
+  /** Moves the list down with a pull, lets it glide back on release, and tells the caller. */
+  private showPull(onPull: (pull: PullState) => void, pull: PullState): void {
+    const { style } = this.track;
+    style.transition = pull.released ? "transform 200ms ease-out" : "";
+    style.transform = pull.released || pull.distance === 0 ? "" : `translateY(${pull.distance}px)`;
+    this.tell(() => onPull(pull));
   }
 
   /** Calls `onStartReached` and `onEndReached` when the viewport has come close to an end with more to load. */

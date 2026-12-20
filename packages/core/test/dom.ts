@@ -30,3 +30,12 @@ export async function nextFrames(count: number): Promise<void> {
     await new Promise((resolve) => requestAnimationFrame(resolve));
   }
 }
+
+/**
+ * Makes a touch event with one touch per entry of `ys`, each at that vertical
+ * position. Desktop browsers cannot construct real ones.
+ */
+export function touchEvent(type: string, ys: number[], cancelable = true): Event {
+  const touches = ys.map((clientY) => ({ clientY }));
+  return Object.assign(new Event(type, { bubbles: true, cancelable }), { touches });
+}

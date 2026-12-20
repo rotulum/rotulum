@@ -68,6 +68,8 @@ list.update(list.items.indexOf(temporaryId), message.id); // same place, same el
 
 `update(index)` without an id renders an item again after its content changed. `scrollToStart()`, `scrollToEnd()` and `scrollToIndex(index, align)` move the viewport; `align` is `"start"`, `"center"` or `"end"`, and the item stays there while the ones around it are measured.
 
+`onPull` reports a pull on the list at its start, the gesture known as pull to refresh, for an application that would rather load older items that way than automatically.
+
 `list.atEnd` tells whether the viewport is at the end of the list and `list.visibleRange` which items are in it; `onAtEndChange` and `onVisibleRangeChange` report when they change. That is enough for a "new messages" button and for marking messages as read.
 
 ### Scrolling with the page
@@ -104,6 +106,7 @@ This suits a feed that grows downwards. It comes with limits that a scroller of 
 | [Large list](demo/src/examples/large-list.ts) | 100,000 items of different heights; inserting and removing anywhere |
 | [Load more](demo/src/examples/load-more.ts) | Loading the next page at the end of a feed, with a failing request and a retry |
 | [Load both ways](demo/src/examples/load-both-ways.ts) | A window into a long conversation that loads towards either end |
+| [Pull to load](demo/src/examples/pull-to-load.ts) | Loading older items when the user pulls the list down, not automatically |
 | [Chat](demo/src/examples/chat.ts) | Staying at the latest message, and a "new messages" button |
 | [Send before it is confirmed](demo/src/examples/optimistic-send.ts) | Showing a message at once, then confirming it in place or marking it as failed |
 | [Mark as read](demo/src/examples/read-receipts.ts) | Acting on the items that are in view |

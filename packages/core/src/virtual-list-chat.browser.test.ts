@@ -1,6 +1,6 @@
 /** What a chat needs on top of a list: updating items, going to an item, and staying at the end. */
 import { expect, test } from "vitest";
-import { nextFrames } from "../test/dom.js";
+import { nextFrames, touchEvent } from "../test/dom.js";
 import {
   ESTIMATE,
   VIEWPORT,
@@ -450,4 +450,75 @@ test("says which items are in the viewport, without the overscan, and when that 
   scroller.scrollTop = 25 * ESTIMATE + 20;
   await expect.poll(() => ranges.at(-1)).toEqual({ start: 25, end: 33 });
   expect(list.visibleRange).toEqual({ start: 25, end: 33 });
+});
+
+// From here on: pulling the list down at its start.
+
+test("a pull at the start moves the list down, tells the caller, and goes back on release", async () => {
+  const pulls: { distance: number; released: boolean }[] = [];
+  const harness = createList(50, () => ESTIMATE, { onPull: (pull) => pulls.push(pull) });
+  const { scroller } = harness;
+  await settle(harness);
+
+  scroller.dispatchEvent(touchEvent("touchstart", [100]));
+  scroller.dispatchEvent(touchEvent("touchmove", [220]));
+
+  // Half of the 120px the finger went.
+  expect(viewportTop(scroller, 0)).toBe(60);
+  await nextFrames(1);
+  expect(pulls).toEqual([{ distance: 60, released: false }]);
+
+  scroller.dispatchEvent(touchEvent("touchend", []));
+
+  await expect.poll(() => viewportTop(scroller, 0)).toBe(0);
+  expect(pulls).toEqual([
+    { distance: 60, released: false },
+    { distance: 60, released: true },
+  ]);
+});
+
+test("a list scrolled away from its start is not pulled", async () => {
+  const pulls: unknown[] = [];
+  const harness = createList(50, () => ESTIMATE, { onPull: (pull) => pulls.push(pull) });
+  const { scroller } = harness;
+  scroller.scrollTop = 100;
+  await settle(harness);
+
+  scroller.dispatchEvent(touchEvent("touchstart", [100]));
+  const stillScrolls = scroller.dispatchEvent(touchEvent("touchmove", [220]));
+  await nextFrames(1);
+
+  expect(stillScrolls).toBe(true);
+  expect(pulls).toEqual([]);
+});
+
+test("a list that was not asked to report pulls leaves touches alone", async () => {
+  const harness = createList(50, () => ESTIMATE);
+  const { scroller } = harness;
+  await settle(harness);
+
+  scroller.dispatchEvent(touchEvent("touchstart", [100]));
+  const stillScrolls = scroller.dispatchEvent(touchEvent("touchmove", [220]));
+
+  expect(stillScrolls).toBe(true);
+  expect(viewportTop(scroller, 0)).toBe(0);
+});
+
+test("items loaded on release go above the first item, which stays in view", async () => {
+  const harness = createList(50, () => ESTIMATE, {
+    onPull({ distance, released }) {
+      if (released && distance >= 50) harness.list.insert(0, keysFrom(1_000, 10));
+    },
+  });
+  const { list, scroller } = harness;
+  await settle(harness);
+
+  scroller.dispatchEvent(touchEvent("touchstart", [100]));
+  scroller.dispatchEvent(touchEvent("touchmove", [220]));
+  scroller.dispatchEvent(touchEvent("touchend", []));
+
+  await expect.poll(() => list.items.length).toBe(60);
+  await expect.poll(() => viewportTop(scroller, 0)).toBe(0);
+  await scrollingStopped();
+  expect(scroller.scrollTop).toBe(10 * ESTIMATE);
 });
