@@ -1,5 +1,3 @@
-import { EdgeLoader } from "./edge-loader.js";
-import type { LoadMore } from "./edge-loader.js";
 import { ItemIndex } from "./item-index.js";
 import type { ItemKey, ItemRange, ReadonlyItemIndex } from "./item-index.js";
 import { ScrollActivity } from "./scroll-activity.js";
@@ -35,20 +33,35 @@ export interface VirtualListOptions<K extends ItemKey = ItemKey> {
   /** Distance, in pixels, rendered beyond the top and the bottom of the viewport. Defaults to 200. */
   overscan?: number;
   /**
-   * Loads items that come before the first one and inserts them at position
-   * 0. Called when the viewport comes within `loadThreshold` of the first
-   * item, one call at a time. It returns, or resolves to, whether there may be
-   * still more to load; after `false` it is not called again. It must not
-   * fail: an error ends loading at that end.
+   * Called when the viewport comes within `loadThreshold` of the first item
+   * while `hasMoreBefore` is true: the moment to load what comes before and
+   * insert it at position 0. It is called once for that item being the first
+   * one, and again when another item has become the first and the viewport
+   * is still that close, or has come back. Requests, their errors and their
+   * retries are the caller's business; the list only says when.
    */
-  loadBefore?: LoadMore;
-  /** Like `loadBefore`, for items that come after the last one. */
-  loadAfter?: LoadMore;
-  /** How close, in pixels, the viewport has to come to an end of the list for more to be loaded there. Defaults to 2000. */
+  onStartReached?: () => void;
+  /** Like `onStartReached`, for the last item and `hasMoreAfter`. */
+  onEndReached?: () => void;
+  /**
+   * Whether there are items to load before the first one. It decides whether
+   * `onStartReached` is called and whether headroom is kept. Can be changed
+   * later through the property of the same name. Defaults to whether
+   * `onStartReached` is given.
+   */
+  hasMoreBefore?: boolean;
+  /**
+   * Whether there are items to load after the last one. It decides whether
+   * `onEndReached` is called, and a list does not follow its end while it is
+   * true. Can be changed later through the property of the same name.
+   * Defaults to whether `onEndReached` is given.
+   */
+  hasMoreAfter?: boolean;
+  /** How close, in pixels, the viewport has to come to an end of the list for `onStartReached` or `onEndReached` to be called. Defaults to 2000. */
   loadThreshold?: number;
   /**
    * Empty space, in pixels, kept above the first item for as long as
-   * `loadBefore` may have more. Items that arrive during a scroll move into
+   * `hasMoreBefore` is true. Items that arrive during a scroll move into
    * this space, so the scroll carries on into them; it is refilled once the
    * scroll is over. A single scroll can take in this much and no more, and it
    * can also run this far past the first item while a request is slow.
@@ -70,11 +83,15 @@ export interface VirtualListOptions<K extends ItemKey = ItemKey> {
    * scrolled away again: when items are added or turn out taller than
    * assumed, and when the viewport changes size. That is what a chat does
    * when a message arrives. Such a list also starts at its end, since an
-   * empty list is at its end. It does not apply while `loadAfter` may have
-   * more, because the end of the list is then not the end of what there is.
+   * empty list is at its end. It does not apply while `hasMoreAfter` is true,
+   * because the end of the list is then not the end of what there is.
    * Defaults to false.
    */
   followEnd?: boolean;
+  /** Called when `atEnd` changes. */
+  onAtEndChange?: (atEnd: boolean) => void;
+  /** Called when `visibleRange` changes. */
+  onVisibleRangeChange?: (range: ItemRange) => void;
 }
 
 /**
@@ -141,8 +158,22 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   private readonly headroom: number;
   private readonly followEnd: boolean;
 
-  private readonly before: EdgeLoader;
-  private readonly after: EdgeLoader;
+  private readonly onStartReached: (() => void) | undefined;
+  private readonly onEndReached: (() => void) | undefined;
+  private readonly onAtEndChange: ((atEnd: boolean) => void) | undefined;
+  private readonly onVisibleRangeChange: ((range: ItemRange) => void) | undefined;
+  private moreBefore: boolean;
+  private moreAfter: boolean;
+  /**
+   * The first item as it was when `onStartReached` was last called for it,
+   * while the viewport has stayed close to the start since. Otherwise
+   * undefined, and the next time it is close is news.
+   */
+  private startReachedFor: K | undefined;
+  /** Like `startReachedFor`, for the last item and `onEndReached`. */
+  private endReachedFor: K | undefined;
+  /** The visible range as it was last reported. */
+  private reportedRange: ItemRange = { start: 0, end: 0 };
   private readonly index: ItemIndex<K>;
   private readonly track = createPart("track", "position: relative;");
   private readonly slice = createPart("slice", "position: absolute; top: 0; left: 0; right: 0;");
@@ -158,13 +189,9 @@ export class VirtualList<K extends ItemKey = ItemKey> {
    * to `restingBase`.
    */
   private base = 0;
-  /**
-   * Whether the viewport was at the end of the list when it was last
-   * scrolled. Not whether it is now: the list or the viewport may have changed
-   * size since, and a list that follows its end then has to catch up. An empty
-   * list is at its end.
-   */
-  private atEnd = true;
+  /** See the `atEnd` getter. */
+  private isAtEndNow = true;
+  private destroyed = false;
   /** The scroll position as the list last saw or set it. */
   private lastScrollTop: number;
   /** Handle of the animation frame a render is scheduled for, or 0. */
@@ -202,9 +229,12 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     this.headroom = headroom;
     this.followEnd = followEnd;
 
-    // A finished request may leave the viewport still close to that end.
-    this.before = new EdgeLoader(options.loadBefore, this.scheduleRender);
-    this.after = new EdgeLoader(options.loadAfter, this.scheduleRender);
+    this.onStartReached = options.onStartReached;
+    this.onEndReached = options.onEndReached;
+    this.onAtEndChange = options.onAtEndChange;
+    this.onVisibleRangeChange = options.onVisibleRangeChange;
+    this.moreBefore = options.hasMoreBefore ?? options.onStartReached !== undefined;
+    this.moreAfter = options.hasMoreAfter ?? options.onEndReached !== undefined;
 
     // The browser's own scroll anchoring would also move the scroll position
     // when items above the viewport change height. That is done here instead,
@@ -232,6 +262,42 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   /** The positions of the items currently in the document. */
   get renderedRange(): ItemRange {
     return { ...this.range };
+  }
+
+  /** The positions of the items that are in the viewport, in whole or in part. */
+  get visibleRange(): ItemRange {
+    const top = this.position;
+    return this.index.range(top, top + this.viewport.height());
+  }
+
+  /**
+   * Whether the viewport is at the end of the list. An empty list is at its
+   * end. A list that follows its end stays at its end until it is scrolled
+   * away, whatever is added to it meanwhile.
+   */
+  get atEnd(): boolean {
+    return this.isAtEndNow;
+  }
+
+  /** Whether there are items to load before the first one. */
+  get hasMoreBefore(): boolean {
+    return this.moreBefore;
+  }
+
+  set hasMoreBefore(hasMore: boolean) {
+    this.moreBefore = hasMore;
+    // The headroom comes or goes with it.
+    this.render();
+  }
+
+  /** Whether there are items to load after the last one. */
+  get hasMoreAfter(): boolean {
+    return this.moreAfter;
+  }
+
+  set hasMoreAfter(hasMore: boolean) {
+    this.moreAfter = hasMore;
+    this.render();
   }
 
   /**
@@ -294,9 +360,8 @@ export class VirtualList<K extends ItemKey = ItemKey> {
 
   /** Removes everything the list added to the page. The list cannot be used afterwards. */
   destroy(): void {
+    this.destroyed = true;
     this.cancelScheduledRender();
-    this.before.stop();
-    this.after.stop();
     this.viewport.eventTarget.removeEventListener("scroll", this.onScroll);
     this.activity.destroy();
     this.stopWatchingViewport();
@@ -313,23 +378,21 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     // arrives, the list or the viewport may have changed size.
     if (scrollTop !== this.lastScrollTop) {
       this.lastScrollTop = scrollTop;
-      this.atEnd = this.isAtEnd();
+      this.setAtEnd(this.isAtEnd());
     }
     this.render();
   };
 
   private readonly onViewportResize = (): void => {
-    if (this.followsEnd()) {
-      this.keepEndInView();
-      this.place();
-    }
+    this.keepEndOrNote();
+    this.place();
     this.scheduleRender();
   };
 
   /** Brings the document in line with the scroll position and the items. */
   private readonly render = (): void => {
     this.cancelScheduledRender();
-    const range = this.visibleRange();
+    const range = this.rangeToRender();
 
     // Unmount what left the range or the list. Deleting from a Map while
     // iterating over it is safe.
@@ -352,7 +415,8 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     this.range = range;
     this.place();
     if (this.activity.idle) this.rebase();
-    this.loadNearEnds();
+    this.reportEnds();
+    this.reportVisibleRange();
   };
 
   /**
@@ -401,14 +465,10 @@ export class VirtualList<K extends ItemKey = ItemKey> {
    * `removed` names the positions the change is about to remove.
    */
   private keepingAnchor(change: () => void, removed?: ItemRange): void {
-    if (this.followsEnd()) {
-      change();
-      this.keepEndInView();
-      return;
-    }
-    const anchor = this.findAnchor(removed);
+    const anchor = this.followsEnd() ? undefined : this.findAnchor(removed);
     change();
     if (anchor) this.base -= this.index.offsetOf(this.index.indexOf(anchor.key)) - anchor.offset;
+    this.keepEndOrNote();
   }
 
   /**
@@ -435,7 +495,23 @@ export class VirtualList<K extends ItemKey = ItemKey> {
 
   /** Whether the list is to keep its end at the bottom of the viewport. */
   private followsEnd(): boolean {
-    return this.followEnd && this.atEnd && !this.after.hasMore;
+    return this.followEnd && this.isAtEndNow && !this.moreAfter;
+  }
+
+  /**
+   * To be called when the items or the viewport have changed size. A list
+   * that follows its end moves its items so that it is at its end again; any
+   * other list notes whether it still is.
+   */
+  private keepEndOrNote(): void {
+    if (this.followsEnd()) this.keepEndInView();
+    else this.setAtEnd(this.isAtEnd());
+  }
+
+  private setAtEnd(atEnd: boolean): void {
+    if (atEnd === this.isAtEndNow) return;
+    this.isAtEndNow = atEnd;
+    this.tell(() => this.onAtEndChange?.(atEnd));
   }
 
   /** How far the end of the list is below the bottom edge of the viewport. Negative when it is above it. */
@@ -496,17 +572,50 @@ export class VirtualList<K extends ItemKey = ItemKey> {
 
   /** Where the first item belongs within the track when nothing is being made up for. */
   private get restingBase(): number {
-    return this.before.hasMore && this.index.length > 0 ? this.headroom : 0;
+    return this.moreBefore && this.index.length > 0 ? this.headroom : 0;
   }
 
-  /** Asks for more items at each end of the list that the viewport has come close to. */
-  private loadNearEnds(): void {
+  /** Calls `onStartReached` and `onEndReached` when the viewport has come close to an end with more to load. */
+  private reportEnds(): void {
     // An empty list has no ends to be close to.
     if (this.index.length === 0 || !this.isOnScreen()) return;
     const top = this.position;
     const bottom = top + this.viewport.height();
-    if (top < this.loadThreshold) this.before.request();
-    if (this.index.totalHeight - bottom < this.loadThreshold) this.after.request();
+    const first = this.index.keyAt(0);
+    const last = this.index.keyAt(this.index.length - 1);
+    const nearStart = this.moreBefore && top < this.loadThreshold;
+    const nearEnd = this.moreAfter && this.index.totalHeight - bottom < this.loadThreshold;
+    // By the time the caller hears of it, it may have been told there is no more.
+    if (nearStart && first !== this.startReachedFor) {
+      this.tell(() => {
+        if (this.moreBefore) this.onStartReached?.();
+      });
+    }
+    if (nearEnd && last !== this.endReachedFor) {
+      this.tell(() => {
+        if (this.moreAfter) this.onEndReached?.();
+      });
+    }
+    this.startReachedFor = nearStart ? first : undefined;
+    this.endReachedFor = nearEnd ? last : undefined;
+  }
+
+  private reportVisibleRange(): void {
+    const range = this.visibleRange;
+    const reported = this.reportedRange;
+    if (range.start === reported.start && range.end === reported.end) return;
+    this.reportedRange = range;
+    this.tell(() => this.onVisibleRangeChange?.(range));
+  }
+
+  /**
+   * Tells the caller something, once the list is done with what it is doing:
+   * the caller is free to change the list in response.
+   */
+  private tell(notify: () => void): void {
+    queueMicrotask(() => {
+      if (!this.destroyed) notify();
+    });
   }
 
   /** Whether the list is laid out: not hidden, and not in a scroller without height. */
@@ -537,7 +646,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   }
 
   /** The items that intersect the viewport, extended by the overscan. */
-  private visibleRange(): ItemRange {
+  private rangeToRender(): ItemRange {
     const top = this.position;
     const bottom = top + this.viewport.height();
     return this.index.range(top - this.overscan, bottom + this.overscan);
@@ -560,7 +669,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   /** Scrolls by `distance` and renders what is there, without waiting for the scroll event. */
   private scrollBy(distance: number): void {
     this.setScrollTop(this.viewport.scrollElement.scrollTop + distance);
-    this.atEnd = this.isAtEnd();
+    this.setAtEnd(this.isAtEnd());
     this.render();
   }
 

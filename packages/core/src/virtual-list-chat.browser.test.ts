@@ -1,5 +1,6 @@
 /** What a chat needs on top of a list: updating items, going to an item, and staying at the end. */
 import { expect, test } from "vitest";
+import { nextFrames } from "../test/dom.js";
 import {
   ESTIMATE,
   VIEWPORT,
@@ -114,7 +115,7 @@ test("scrollToIndex goes as far as the list can be scrolled", async () => {
 });
 
 test("scrollToStart goes to the first item, which is below the headroom while more can be loaded", async () => {
-  const options: ListOptions = { headroom: 1_000, loadBefore: () => new Promise(() => {}) };
+  const options: ListOptions = { headroom: 1_000, hasMoreBefore: true };
   const harness = createList(200, () => ESTIMATE, options);
   const { list, scroller } = harness;
   scroller.scrollTop = 1_000 + 3_000;
@@ -272,7 +273,7 @@ test("a list that does not fill the viewport grows downwards, and follows its en
 });
 
 test("a list does not follow its end while more can be loaded after it", async () => {
-  const harness = await createListAtItsEnd({ loadAfter: () => new Promise(() => {}) });
+  const harness = await createListAtItsEnd({ hasMoreAfter: true });
   const { list, scroller } = harness;
   const scrollTop = scroller.scrollTop;
 
@@ -308,4 +309,64 @@ test("a message shown before it is confirmed keeps the list at its end when it i
   await expect.poll(() => list.items.heightAt(200)).toBe(70);
   expect(renderedKeys(scroller).at(-1)).toBe(500);
   expect(gapBelow(scroller, 500, 70)).toBe(0);
+});
+
+// From here on: telling the caller where the list is.
+
+test("says whether the list is at its end, and when that changes", async () => {
+  const changes: boolean[] = [];
+  const harness = createList(0, () => ESTIMATE, { onAtEndChange: (atEnd) => changes.push(atEnd) });
+  const { list, scroller } = harness;
+  // An empty list is at its end.
+  expect(list.atEnd).toBe(true);
+
+  list.insert(0, keysFrom(0, 200));
+  expect(list.atEnd).toBe(false);
+
+  scroller.scrollTop = 1_000_000;
+  await expect.poll(() => list.atEnd).toBe(true);
+  // Two items up: the last two are now below the viewport.
+  scroller.scrollTop -= 2 * ESTIMATE;
+  await expect.poll(() => list.atEnd).toBe(false);
+
+  // Removing what is below the viewport leaves it at the end.
+  list.remove(list.visibleRange.end, list.items.length - list.visibleRange.end);
+  expect(list.atEnd).toBe(true);
+  await scrollingStopped();
+  expect(changes).toEqual([false, true, false, true]);
+});
+
+test("a list that follows its end stays at its end, and says nothing, when items are added there", async () => {
+  const changes: boolean[] = [];
+  const harness = await createListAtItsEnd({ onAtEndChange: (atEnd) => changes.push(atEnd) });
+  const { list } = harness;
+  changes.length = 0;
+
+  list.insert(list.items.length, keysFrom(1_000, 5));
+  await settle(harness);
+  await scrollingStopped();
+
+  expect(list.atEnd).toBe(true);
+  expect(changes).toEqual([]);
+});
+
+test("says which items are in the viewport, without the overscan, and when that changes", async () => {
+  const ranges: { start: number; end: number }[] = [];
+  const harness = createList(200, () => ESTIMATE, { onVisibleRangeChange: (range) => ranges.push(range) });
+  const { list, scroller } = harness;
+  // 300px of viewport at 40px per item: seven and a half items.
+  expect(list.visibleRange).toEqual({ start: 0, end: 8 });
+  expect(list.renderedRange).toEqual({ start: 0, end: 13 });
+  await settle(harness);
+  expect(ranges).toEqual([{ start: 0, end: 8 }]);
+
+  scroller.scrollTop = 10;
+  await nextFrames(3);
+  // Still the same items: nothing to say.
+  expect(ranges).toHaveLength(1);
+
+  // Item 25 is cut off by the top edge, and item 32 ends exactly at the bottom edge.
+  scroller.scrollTop = 25 * ESTIMATE + 20;
+  await expect.poll(() => ranges.at(-1)).toEqual({ start: 25, end: 33 });
+  expect(list.visibleRange).toEqual({ start: 25, end: 33 });
 });

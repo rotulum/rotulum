@@ -53,11 +53,6 @@ function createPageList(
   return { ...harness, header, container };
 }
 
-/** A load function that never finishes: there may always be more. */
-function loadForever(): Promise<boolean> {
-  return new Promise(() => {});
-}
-
 test("a list in a page renders the items that are in the window", async () => {
   const harness = createPageList(10_000);
   const { list, scroller } = harness;
@@ -149,7 +144,7 @@ test("shows new items at once while the user is above the list, also in the midd
 });
 
 test("puts the headroom between what precedes the list and its first item, without scrolling", async () => {
-  const harness = createPageList(200, { loadBefore: loadForever, headroom: 1_000 });
+  const harness = createPageList(200, { hasMoreBefore: true, headroom: 1_000 });
   const { list, scroller } = harness;
   await scrollingStopped();
 
@@ -164,7 +159,7 @@ test("puts the headroom between what precedes the list and its first item, witho
 });
 
 test("stopping in the headroom of a list in a page goes back to its first item", async () => {
-  const harness = createPageList(200, { loadBefore: loadForever, headroom: 1_000 });
+  const harness = createPageList(200, { hasMoreBefore: true, headroom: 1_000 });
   const { scroller } = harness;
   await scrollingStopped();
   const release = holdMouse(scroller);
@@ -210,9 +205,9 @@ test("items that lie above the track for a while do not cover what precedes the 
   expect(scroller.scrollTop).toBe(0);
 });
 
-test("a list in a page loads more when the window comes near its end", async () => {
+test("a list in a page says so when the window comes near its end", async () => {
   let calls = 0;
-  const harness = createPageList(200, { loadThreshold: 400, loadAfter: () => (calls++, loadForever()) });
+  const harness = createPageList(200, { loadThreshold: 400, onEndReached: () => calls++ });
   const { scroller } = harness;
   await nextFrames(3);
   expect(calls).toBe(0);
@@ -233,9 +228,9 @@ test("a list in a page renders more when the window grows", async () => {
   await expect.poll(() => list.renderedRange.end).toBe(before + 400 / ESTIMATE);
 });
 
-test("a hidden list in a page does not load until it is shown", async () => {
+test("a hidden list in a page does not ask for more until it is shown", async () => {
   let calls = 0;
-  const { list, container } = createPageList(0, { loadAfter: () => (calls++, loadForever()) });
+  const { list, container } = createPageList(0, { onEndReached: () => calls++ });
   container.style.display = "none";
   // Five items: the end of the list is close to wherever the window is.
   list.insert(0, keysFrom(0, 5));

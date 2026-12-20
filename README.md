@@ -18,17 +18,22 @@ const list = new VirtualList<string>({
   renderItem(id, element) {
     element.textContent = messages.get(id)!.text;
   },
-  // Called when the user scrolls near the first item. Resolves to whether there may be more.
-  async loadBefore() {
+  // Called when the user scrolls near the first item, while there is more to load before it.
+  async onStartReached() {
+    if (loading) return;
+    loading = true;
     const older = await fetchOlderMessages();
+    loading = false;
     list.insert(0, older.map((message) => message.id));
-    return older.length > 0;
+    list.hasMoreBefore = older.length > 0;
   },
 });
 
 list.insert(0, initialIds); // any position: 0 prepends, list.items.length appends
 list.remove(3); // by position; list.items.indexOf(id) finds it
 ```
+
+The list says when an end is reached and has to be told whether there is more to load (`hasMoreBefore`, `hasMoreAfter`; true to begin with if the matching callback is given). Requests, their errors and their retries stay with the application, so they fit whatever fetches its data.
 
 Item heights need not be known. Each item is measured when it is rendered, and the ones not yet rendered are assumed to be as tall as the measured ones are on average.
 
@@ -44,8 +49,9 @@ That covers touches that start on the list. If the page is not meant to scroll a
 const list = new VirtualList<string>({
   scroller,
   renderItem,
-  loadBefore, // older messages
+  onStartReached: loadOlderMessages,
   followEnd: true,
+  onAtEndChange: (atEnd) => showJumpToLatest(!atEnd),
 });
 list.insert(0, latestIds); // an empty list is at its end, so this one starts at the latest message
 ```
@@ -62,6 +68,8 @@ list.update(list.items.indexOf(temporaryId), message.id); // same place, same el
 
 `update(index)` without an id renders an item again after its content changed. `scrollToStart()`, `scrollToEnd()` and `scrollToIndex(index)` move the viewport.
 
+`list.atEnd` tells whether the viewport is at the end of the list and `list.visibleRange` which items are in it; `onAtEndChange` and `onVisibleRangeChange` report when they change. That is enough for a "new messages" button and for marking messages as read.
+
 ### Scrolling with the page
 
 A list does not need a scroller of its own. Leave `scroller` out and name the element to render into, and the list scrolls with the page:
@@ -70,7 +78,7 @@ A list does not need a scroller of its own. Leave `scroller` out and name the el
 const list = new VirtualList<string>({
   container: document.querySelector("#feed")!,
   renderItem,
-  loadAfter,
+  onEndReached: loadMore,
 });
 ```
 
