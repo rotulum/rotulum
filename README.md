@@ -28,11 +28,22 @@ A bidirectional virtual infinite scroll library, in the style of Discord and Sla
 - A chunked B+tree: items are grouped 32 to 64 per chunk, and each chunk stores the sum of its item heights
 - When many height measurements arrive at once, they are applied per chunk
 
-## Packages (planned)
+## Packages
 
-| Package | Description |
-| --- | --- |
-| `@rotulum/core` | Framework-free core in TypeScript and DOM |
-| `@rotulum/react` | React adapter on top of the core |
+| Package | Description | Status |
+| --- | --- | --- |
+| `@rotulum/core` | Framework-free core in TypeScript and DOM | scaffolded |
+| `@rotulum/react` | React adapter on top of the core | planned |
 
 The core has no framework dependency. React and other libraries attach to it through adapters.
+
+## Development
+
+Requires Node 22 or later and pnpm.
+
+```sh
+pnpm install
+pnpm test        # run tests
+pnpm typecheck   # type-check all packages
+pnpm build       # build all packages to dist/
+```
