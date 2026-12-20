@@ -107,9 +107,21 @@ interface RenderedItem {
   dispose: (() => void) | undefined;
 }
 
-/** An item and where it was, used to hold it still while things above it change. */
-interface Anchor<K> {
+/** Where in the viewport `scrollToIndex` puts an item. */
+export type ScrollAlign = "start" | "center" | "end";
+
+/** Which point of an item each alignment lines up with the same point of the viewport: 0 is the top edge, 1 the bottom edge. */
+const ALIGN_FRACTION: Record<ScrollAlign, number> = { start: 0, center: 0.5, end: 1 };
+
+/** A point of an item: `fraction` of the way from its top edge to its bottom edge. */
+interface ItemPoint<K> {
   key: K;
+  fraction: number;
+}
+
+/** A point of an item and where it was, used to hold it still while things around it change. */
+interface Anchor<K> extends ItemPoint<K> {
+  /** Where the point was, as an offset in the list. */
   offset: number;
 }
 
@@ -189,6 +201,12 @@ export class VirtualList<K extends ItemKey = ItemKey> {
    * to `restingBase`.
    */
   private base = 0;
+  /**
+   * The point `scrollToIndex` last lined up with the viewport. It is held in
+   * place of the first visible item until the user scrolls, so that the item
+   * stays aligned while the ones around it are measured.
+   */
+  private target: ItemPoint<K> | undefined;
   /** See the `atEnd` getter. */
   private isAtEndNow = true;
   private destroyed = false;
@@ -337,16 +355,20 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   }
 
   /**
-   * Scrolls until the item at `index` is at the top of the viewport, or as
-   * close to it as the list can be scrolled.
+   * Scrolls until the item at `index` is at the top, in the middle or at the
+   * bottom of the viewport, or as close to it as the list can be scrolled. It
+   * stays there while the items around it are measured.
    */
-  scrollToIndex(index: number): void {
-    this.scrollBy(this.index.offsetOf(index) - this.position);
+  scrollToIndex(index: number, align: ScrollAlign = "start"): void {
+    const point = { key: this.index.keyAt(index), fraction: ALIGN_FRACTION[align] };
+    const inViewport = point.fraction * this.viewport.height();
+    this.scrollBy(this.offsetOfPoint(point) - inViewport - this.position);
+    this.target = point;
   }
 
-  /** Scrolls to the first item. */
+  /** Scrolls to the start of the list. */
   scrollToStart(): void {
-    this.scrollToIndex(0);
+    this.scrollBy(-this.position);
   }
 
   /**
@@ -378,6 +400,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     // arrives, the list or the viewport may have changed size.
     if (scrollTop !== this.lastScrollTop) {
       this.lastScrollTop = scrollTop;
+      this.target = undefined;
       this.setAtEnd(this.isAtEnd());
     }
     this.render();
@@ -467,30 +490,44 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   private keepingAnchor(change: () => void, removed?: ItemRange): void {
     const anchor = this.followsEnd() ? undefined : this.findAnchor(removed);
     change();
-    if (anchor) this.base -= this.index.offsetOf(this.index.indexOf(anchor.key)) - anchor.offset;
+    if (anchor) this.base -= this.offsetOfPoint(anchor) - anchor.offset;
     this.keepEndOrNote();
   }
 
   /**
-   * Picks the item to hold still: the first one that starts in view. The item
-   * cut off by the top edge is passed over, so that when its own height
-   * changes, what is below it stays put and only its hidden top moves. If no
-   * item starts in view, or the list ends there, it is that item after all.
-   * An item that is about to be removed gives way to the first one after the
-   * removed ones.
+   * Picks the point to hold still. That is the item `scrollToIndex` went to,
+   * if the user has not scrolled since. Otherwise it is the top of the first
+   * item that starts in view: the item cut off by the top edge is passed
+   * over, so that when its own height changes, what is below it stays put and
+   * only its hidden top moves. If no item starts in view, or the list ends
+   * there, it is that item after all. An item that is about to be removed
+   * gives way to the first one after the removed ones.
    */
   private findAnchor(removed?: ItemRange): Anchor<K> | undefined {
     // What the user is looking at is not in the list: nothing to hold.
     if (this.isAboveList()) return undefined;
+    const isRemoved = (at: number): boolean =>
+      removed !== undefined && at >= removed.start && at < removed.end;
+    if (this.target && this.index.has(this.target.key)) {
+      if (!isRemoved(this.index.indexOf(this.target.key))) {
+        return { ...this.target, offset: this.offsetOfPoint(this.target) };
+      }
+    }
     const top = this.position;
     const length = this.index.length;
     let at = this.index.indexAt(top);
     const next = at + 1;
     const cutOff = at >= 0 && this.index.offsetOf(at) < top;
     if (cutOff && next < length && this.index.offsetOf(next) < top + this.viewport.height()) at = next;
-    if (removed && at >= removed.start && at < removed.end) at = removed.end;
+    if (isRemoved(at)) at = removed!.end;
     if (at < 0 || at >= length) return undefined;
-    return { key: this.index.keyAt(at), offset: this.index.offsetOf(at) };
+    return { key: this.index.keyAt(at), fraction: 0, offset: this.index.offsetOf(at) };
+  }
+
+  /** Where a point of an item is, as an offset in the list. */
+  private offsetOfPoint({ key, fraction }: ItemPoint<K>): number {
+    const at = this.index.indexOf(key);
+    return this.index.offsetOf(at) + fraction * this.index.heightAt(at);
   }
 
   /** Whether the list is to keep its end at the bottom of the viewport. */
@@ -669,6 +706,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   /** Scrolls by `distance` and renders what is there, without waiting for the scroll event. */
   private scrollBy(distance: number): void {
     this.setScrollTop(this.viewport.scrollElement.scrollTop + distance);
+    this.target = undefined;
     this.setAtEnd(this.isAtEnd());
     this.render();
   }

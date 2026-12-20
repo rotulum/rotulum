@@ -111,7 +111,88 @@ test("scrollToIndex goes as far as the list can be scrolled", async () => {
   const { list, scroller } = harness;
   list.scrollToIndex(199);
   expect(scroller.scrollTop).toBe(200 * ESTIMATE - VIEWPORT);
-  expect(() => list.scrollToIndex(201)).toThrow(RangeError);
+  expect(() => list.scrollToIndex(200)).toThrow(RangeError);
+});
+
+test("scrollToIndex can put an item in the middle or at the bottom of the viewport", async () => {
+  // Real heights between 30px and 90px against an estimate of 40px. Item 5,000 is 30px tall.
+  const harness = createList(10_000, (key) => 30 + (key % 5) * 15);
+  const { list, scroller } = harness;
+
+  list.scrollToIndex(5_000, "center");
+  await settle(harness);
+  await scrollingStopped();
+  // Within a pixel: scroll positions are rounded.
+  expect(Math.abs(viewportTop(scroller, 5_000) + 30 / 2 - VIEWPORT / 2)).toBeLessThan(1);
+
+  list.scrollToIndex(7_000, "end");
+  await settle(harness);
+  await scrollingStopped();
+  expect(Math.abs(viewportTop(scroller, 7_000) + 30 - VIEWPORT)).toBeLessThan(1);
+});
+
+test("the item scrolled to stays aligned when items are added above it", async () => {
+  const harness = createList(200, () => ESTIMATE);
+  const { list, scroller } = harness;
+  list.scrollToIndex(100, "center");
+  await settle(harness);
+  await scrollingStopped();
+  const before = viewportTop(scroller, 100);
+  expect(before).toBe((VIEWPORT - ESTIMATE) / 2);
+
+  // Items that are 60px tall, also right above item 100: only its own middle is held.
+  list.insert(100, [1_000]);
+  harness.resize(1_000, 60);
+  await settle(harness);
+  await scrollingStopped();
+
+  expect(viewportTop(scroller, 100)).toBe(before);
+});
+
+test("once the user scrolls, the item scrolled to is no longer what is held", async () => {
+  const harness = createList(200, () => ESTIMATE);
+  const { list, scroller, resize } = harness;
+  list.scrollToIndex(100, "end");
+  await settle(harness);
+  await scrollingStopped();
+  // Item 100 ends at the bottom edge. Scroll on by a few pixels.
+  scroller.scrollTop += 10;
+  await settle(harness);
+  await scrollingStopped();
+  const first = firstVisibleKey(harness) + 1;
+  const before = viewportTop(scroller, first);
+
+  // An item between the first one in view and item 100 grows: the first one stays, item 100 moves.
+  resize(99, 100);
+  await expect.poll(() => list.items.heightAt(99)).toBe(100);
+  await scrollingStopped();
+
+  expect(viewportTop(scroller, first)).toBe(before);
+  expect(viewportTop(scroller, 100) + ESTIMATE).toBe(VIEWPORT - 10 + 60);
+});
+
+test("scrolling somewhere else lets go of the item scrolled to before", async () => {
+  const harness = createList(200, () => ESTIMATE);
+  const { list, scroller, resize } = harness;
+  list.scrollToIndex(100, "center");
+  await settle(harness);
+  await scrollingStopped();
+
+  list.scrollToStart();
+  await settle(harness);
+  await scrollingStopped();
+  resize(2, 100);
+  await expect.poll(() => list.items.heightAt(2)).toBe(100);
+  await scrollingStopped();
+
+  // Had item 100 still been held, the growth above it would have scrolled the list.
+  expect(viewportTop(scroller, 0)).toBe(0);
+});
+
+test("scrollToStart works on an empty list", () => {
+  const { list, scroller } = createList(0);
+  list.scrollToStart();
+  expect(scroller.scrollTop).toBe(0);
 });
 
 test("scrollToStart goes to the first item, which is below the headroom while more can be loaded", async () => {
