@@ -14,21 +14,31 @@ interface Harness {
   disposed: number[];
   /** The real height each item is rendered with. */
   heightOf: (key: number) => number;
+  /** Changes the real height of an item, whether it is rendered or not. */
+  resize: (key: number, height: number) => void;
 }
 
 /**
  * Creates a list of `count` items keyed 0, 1, 2, ... in a 300px tall scroller.
  * Each item renders its key as text and gets its height from `heightOf`.
  */
-function createList(count: number, heightOf: (key: number) => number = () => 50): Harness {
+function createList(count: number, initialHeightOf: (key: number) => number = () => 50): Harness {
   const scroller = mountScroller(VIEWPORT);
   const disposed: number[] = [];
+  const resized = new Map<number, number>();
+  const heightOf = (key: number): number => resized.get(key) ?? initialHeightOf(key);
+  const resize = (key: number, height: number): void => {
+    resized.set(key, height);
+    const body = bodyOf(scroller, key);
+    if (body) body.style.height = `${height}px`;
+  };
   const list = new VirtualList<number>({
     scroller,
     estimatedItemHeight: ESTIMATE,
     overscan: OVERSCAN,
     renderItem(key, element) {
       const body = document.createElement("div");
+      body.dataset.key = String(key);
       body.textContent = String(key);
       body.style.height = `${heightOf(key)}px`;
       element.append(body);
@@ -36,8 +46,45 @@ function createList(count: number, heightOf: (key: number) => number = () => 50)
     },
   });
   onTestFinished(() => list.destroy());
-  list.insert(0, Array.from({ length: count }, (_, key) => key));
-  return { list, scroller, disposed, heightOf };
+  list.insert(0, keysFrom(0, count));
+  return { list, scroller, disposed, heightOf, resize };
+}
+
+/** The element an item's content was rendered into, if the item is in the document. */
+function bodyOf(scroller: HTMLElement, key: number): HTMLElement | null {
+  return scroller.querySelector<HTMLElement>(`[data-key="${key}"]`);
+}
+
+/** How far below the top edge of the viewport an item is. Negative when it starts above it. */
+function viewportTop(scroller: HTMLElement, key: number): number {
+  return bodyOf(scroller, key)!.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+}
+
+/** The key of the item under the top edge of the viewport. */
+function firstVisibleKey({ list, scroller }: Harness): number {
+  return list.items.keyAt(list.items.indexAt(scroller.scrollTop));
+}
+
+/**
+ * Counts how often the scroll position is written from here on. A write can
+ * interrupt a scroll the user has in progress, even when it changes nothing.
+ */
+function countScrollWrites(scroller: HTMLElement): () => number {
+  const native = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+  let count = 0;
+  Object.defineProperty(scroller, "scrollTop", {
+    configurable: true,
+    get: () => native.get!.call(scroller),
+    set(value: number) {
+      count++;
+      native.set!.call(scroller, value);
+    },
+  });
+  return () => count;
+}
+
+function keysFrom(first: number, count: number): number[] {
+  return Array.from({ length: count }, (_, i) => first + i);
 }
 
 function itemElements(scroller: HTMLElement): HTMLElement[] {
@@ -225,4 +272,166 @@ test("rejects invalid options", () => {
   expect(() => new VirtualList({ scroller, renderItem, estimatedItemHeight: 0 })).toThrow(RangeError);
   expect(() => new VirtualList({ scroller, renderItem, overscan: -1 })).toThrow(RangeError);
   expect(scroller.childElementCount).toBe(0);
+});
+
+// From here on: what is on screen stays where it is when things above it change.
+
+/**
+ * A list whose items are exactly as tall as estimated, so item N starts at
+ * N * 40px, scrolled until item 25 is under the top edge with 20px of it
+ * hidden. Keys from 1,000 up are 60px tall, for items added during a test.
+ */
+async function createScrolledList(): Promise<Harness> {
+  const harness = createList(200, (key) => (key >= 1_000 ? 60 : ESTIMATE));
+  harness.scroller.scrollTop = 25 * ESTIMATE + 20;
+  await settle(harness);
+  expect(firstVisibleKey(harness)).toBe(25);
+  expect(viewportTop(harness.scroller, 25)).toBe(-20);
+  return harness;
+}
+
+test("prepending keeps the visible items where they are", async () => {
+  const harness = await createScrolledList();
+  const { list, scroller } = harness;
+
+  list.insert(0, keysFrom(1_000, 20));
+
+  expect(viewportTop(scroller, 25)).toBe(-20);
+  expect(scroller.scrollTop).toBe(1_020 + 20 * ESTIMATE);
+  await settle(harness);
+  expect(viewportTop(scroller, 25)).toBe(-20);
+});
+
+test("prepending while scrolled to the bottom keeps the visible items where they are", async () => {
+  const harness = await createScrolledList();
+  const { list, scroller } = harness;
+  scroller.scrollTop = 200 * ESTIMATE;
+  await settle(harness);
+  // 8,000px of items in a 300px viewport: the last position is 7,700px.
+  expect(scroller.scrollTop).toBe(7_700);
+  const key = firstVisibleKey(harness);
+  const before = viewportTop(scroller, key);
+
+  list.insert(0, keysFrom(1_000, 20));
+
+  expect(viewportTop(scroller, key)).toBe(before);
+  expect(scroller.scrollTop).toBe(7_700 + 20 * ESTIMATE);
+});
+
+test("prepending at the very top keeps showing the same items once the new ones are measured", async () => {
+  const harness = createList(200, (key) => (key >= 1_000 ? 60 : ESTIMATE));
+  const { list, scroller } = harness;
+  await settle(harness);
+
+  list.insert(0, keysFrom(1_000, 20));
+  await settle(harness);
+
+  // The new items just above the viewport are rendered, and 60px tall instead of 40px.
+  expect(list.items.heightAt(19)).toBe(60);
+  expect(viewportTop(scroller, 0)).toBe(0);
+  expect(scroller.scrollTop).toBe(list.items.offsetOf(20));
+});
+
+test("a list shorter than the viewport shows what is prepended", async () => {
+  const harness = createList(3);
+  const { list, scroller } = harness;
+  await settle(harness);
+
+  list.insert(0, [1_000]);
+  await settle(harness);
+
+  expect(scroller.scrollTop).toBe(0);
+  expect(viewportTop(scroller, 1_000)).toBe(0);
+  expect(viewportTop(scroller, 0)).toBe(50);
+});
+
+test("changes below the top of the viewport do not scroll", async () => {
+  // Fractional heights: the position must not be rewritten over rounding noise.
+  const harness = createList(200, (key) => 20 + (key % 7) * 12.5);
+  const { list, scroller, resize } = harness;
+  scroller.scrollTop = 1_020;
+  await settle(harness);
+  const scrollTop = scroller.scrollTop;
+  const scrollWrites = countScrollWrites(scroller);
+  const below = list.items.indexOf(firstVisibleKey(harness)) + 2;
+
+  list.insert(below, [1_000]);
+  list.remove(below + 1);
+  list.insert(list.items.length, [1_001]);
+  resize(list.items.keyAt(below + 2), 200);
+  await settle(harness);
+  await nextFrames(3);
+
+  expect(scroller.scrollTop).toBe(scrollTop);
+  expect(scrollWrites()).toBe(0);
+});
+
+test("removing items above the viewport keeps the visible items where they are", async () => {
+  const harness = await createScrolledList();
+  const { list, scroller } = harness;
+
+  list.remove(3, 10);
+
+  expect(viewportTop(scroller, 25)).toBe(-20);
+  expect(scroller.scrollTop).toBe(1_020 - 10 * ESTIMATE);
+  await settle(harness);
+  expect(viewportTop(scroller, 25)).toBe(-20);
+});
+
+test("removing the first visible item holds the next remaining one in place", async () => {
+  const harness = await createScrolledList();
+  const { list, scroller } = harness;
+  // Items 23 to 26 go, the one under the top edge among them. Item 27 is the first to stay.
+  expect(viewportTop(scroller, 27)).toBe(60);
+
+  list.remove(23, 4);
+
+  expect(viewportTop(scroller, 27)).toBe(60);
+  await settle(harness);
+  expect(viewportTop(scroller, 27)).toBe(60);
+});
+
+test("removing everything from the first visible item on scrolls back to what is left", async () => {
+  const harness = await createScrolledList();
+  const { list, scroller } = harness;
+
+  list.remove(10, 190);
+  await settle(harness);
+
+  // Ten items of 40px remain in a 300px viewport.
+  expect(scroller.scrollTop).toBe(100);
+  expect(list.renderedRange).toEqual({ start: 0, end: 10 });
+});
+
+test("an item above the viewport that changes height does not move the view", async () => {
+  const harness = await createScrolledList();
+  const { list, scroller, resize } = harness;
+
+  // Item 23 is above the viewport, but rendered as part of the overscan.
+  resize(23, 120);
+
+  await expect.poll(() => list.items.heightAt(23)).toBe(120);
+  await settle(harness);
+  expect(viewportTop(scroller, 25)).toBe(-20);
+  expect(scroller.scrollTop).toBe(1_020 + 80);
+});
+
+test("scrolling up through items of unknown height moves the content by exactly the wheel distance", async () => {
+  // Real heights between 30px and 90px against an estimate of 40px.
+  const harness = createList(2_000, (key) => 30 + (key % 5) * 15);
+  const { list, scroller } = harness;
+  scroller.scrollTop = 40_000;
+  await settle(harness);
+
+  for (let step = 0; step < 15; step++) {
+    // Watch an item in the middle of the viewport.
+    const key = list.items.keyAt(list.items.indexAt(scroller.scrollTop + VIEWPORT / 2));
+    const before = viewportTop(scroller, key);
+
+    await userEvent.wheel(scroller, { delta: { y: -120 } });
+
+    await expect.poll(() => viewportTop(scroller, key) - before).toBe(120);
+    await settle(harness);
+    expect(viewportTop(scroller, key) - before).toBe(120);
+  }
 });

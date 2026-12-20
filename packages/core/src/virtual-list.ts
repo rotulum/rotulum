@@ -25,6 +25,12 @@ interface RenderedItem {
   dispose: (() => void) | undefined;
 }
 
+/** An item and where it was, used to hold it still while things above it change. */
+interface Anchor<K> {
+  key: K;
+  offset: number;
+}
+
 /**
  * Renders a long list of items into a scroll container, keeping only the items
  * near the viewport in the document.
@@ -40,6 +46,10 @@ interface RenderedItem {
  * Items in the slice lay themselves out, so one item changing height moves the
  * ones after it without any work here. Every rendered item is measured with a
  * ResizeObserver, and the measured height replaces the estimate.
+ *
+ * What is on screen stays where it is when anything above it changes: items
+ * are added, removed or measured at another height than was assumed. The list
+ * then scrolls by the same amount, so the first visible item does not move.
  */
 export class VirtualList<K extends ItemKey = ItemKey> {
   private readonly scroller: HTMLElement;
@@ -55,8 +65,8 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   private readonly resizeObserver: ResizeObserver;
   /** The items currently in the document. */
   private range: ItemRange = { start: 0, end: 0 };
-  /** Handle of the animation frame a sync is scheduled for, or 0. */
-  private scheduledSync = 0;
+  /** Handle of the animation frame a render is scheduled for, or 0. */
+  private scheduledRender = 0;
   private readonly overflowAnchorBefore: string;
 
   constructor(options: VirtualListOptions<K>) {
@@ -74,15 +84,15 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     this.estimatedItemHeight = estimatedItemHeight;
     this.overscan = overscan;
 
-    // The browser's own scroll anchoring would move the scroll position
-    // whenever items above the viewport change height. Positions are managed
-    // here instead, so that every browser behaves the same.
+    // The browser's own scroll anchoring would also move the scroll position
+    // when items above the viewport change height. That is done here instead,
+    // so that every browser behaves the same.
     this.overflowAnchorBefore = scroller.style.overflowAnchor;
     scroller.style.overflowAnchor = "none";
 
     this.track.append(this.slice);
     scroller.append(this.track);
-    scroller.addEventListener("scroll", this.sync, { passive: true });
+    scroller.addEventListener("scroll", this.render, { passive: true });
     this.resizeObserver = new ResizeObserver(this.onResize);
     this.resizeObserver.observe(scroller);
   }
@@ -102,20 +112,21 @@ export class VirtualList<K extends ItemKey = ItemKey> {
    * prepend and `items.length` to append.
    */
   insert(index: number, keys: readonly K[]): void {
-    this.index.insert(index, keys, this.estimatedItemHeight);
-    this.sync();
+    this.keepingAnchor(() => this.index.insert(index, keys, this.estimatedItemHeight));
+    this.render();
   }
 
   /** Removes `count` items starting at `index`. */
   remove(index: number, count = 1): void {
-    this.index.remove(index, count);
-    this.sync();
+    const removed = { start: index, end: index + count };
+    this.keepingAnchor(() => this.index.remove(index, count), removed);
+    this.render();
   }
 
   /** Removes everything the list added to the scroller. The list cannot be used afterwards. */
   destroy(): void {
-    this.cancelScheduledSync();
-    this.scroller.removeEventListener("scroll", this.sync);
+    this.cancelScheduledRender();
+    this.scroller.removeEventListener("scroll", this.render);
     this.resizeObserver.disconnect();
     for (const [key, item] of this.rendered) this.unmount(key, item);
     this.track.remove();
@@ -123,8 +134,8 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   }
 
   /** Brings the document in line with the scroll position and the items. */
-  private readonly sync = (): void => {
-    this.cancelScheduledSync();
+  private readonly render = (): void => {
+    this.cancelScheduledRender();
     const range = this.visibleRange();
 
     // Unmount what left the range or the list. Deleting from a Map while
@@ -146,7 +157,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     }
 
     this.range = range;
-    this.place();
+    this.placeSlice();
   };
 
   /**
@@ -154,22 +165,48 @@ export class VirtualList<K extends ItemKey = ItemKey> {
    * corrected positions are what gets painted.
    */
   private readonly onResize = (entries: ResizeObserverEntry[]): void => {
-    for (const entry of entries) {
-      if (entry.target === this.scroller) continue;
-      const size = entry.borderBoxSize[0]!;
-      // An item without width is not laid out, for example because the
-      // scroller is hidden. Its last known height is still the best guess.
-      if (size.inlineSize === 0) continue;
-      const key = this.keyOfElement.get(entry.target);
-      const at = key === undefined ? -1 : this.index.indexOf(key);
-      if (at >= 0) this.index.setHeight(at, size.blockSize);
-    }
-    this.place();
+    this.keepingAnchor(() => {
+      for (const entry of entries) {
+        if (entry.target === this.scroller) continue;
+        const size = entry.borderBoxSize[0]!;
+        // An item without width is not laid out, for example because the
+        // scroller is hidden. Its last known height is still the best guess.
+        if (size.inlineSize === 0) continue;
+        const key = this.keyOfElement.get(entry.target);
+        const at = key === undefined ? -1 : this.index.indexOf(key);
+        if (at >= 0) this.index.setHeight(at, size.blockSize);
+      }
+    });
+    this.placeSlice();
 
     // Mounting items here would make the observer report them within the
     // same frame, which browsers reject as a resize loop. Do it next frame.
-    if (!sameRange(this.visibleRange(), this.range)) this.scheduleSync();
+    if (!sameRange(this.visibleRange(), this.range)) this.scheduleRender();
   };
+
+  /**
+   * Applies a change to the items and then scrolls by however far it moved
+   * the first visible item, so that item stays where it is on screen.
+   *
+   * `removed` names the positions the change is about to remove. If the first
+   * visible item is one of them, the first item after them is held instead.
+   */
+  private keepingAnchor(change: () => void, removed?: ItemRange): void {
+    const anchor = this.findAnchor(removed);
+    change();
+    // The track has to grow before the browser accepts a position further down.
+    this.track.style.height = `${this.index.totalHeight}px`;
+    if (!anchor) return;
+    const shift = this.index.offsetOf(this.index.indexOf(anchor.key)) - anchor.offset;
+    if (shift !== 0) this.scroller.scrollTop += shift;
+  }
+
+  private findAnchor(removed?: ItemRange): Anchor<K> | undefined {
+    let at = this.index.indexAt(this.scroller.scrollTop);
+    if (removed && at >= removed.start && at < removed.end) at = removed.end;
+    if (at < 0 || at >= this.index.length) return undefined;
+    return { key: this.index.keyAt(at), offset: this.index.offsetOf(at) };
+  }
 
   /** The items that intersect the viewport, extended by the overscan. */
   private visibleRange(): ItemRange {
@@ -178,9 +215,8 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     return this.index.range(top - this.overscan, bottom + this.overscan);
   }
 
-  /** Sizes the track and moves the slice to the first rendered item. */
-  private place(): void {
-    this.track.style.height = `${this.index.totalHeight}px`;
+  /** Moves the slice to the first rendered item. */
+  private placeSlice(): void {
     this.slice.style.top = `${this.index.offsetOf(this.range.start)}px`;
   }
 
@@ -201,13 +237,13 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     item.element.remove();
   }
 
-  private scheduleSync(): void {
-    this.scheduledSync ||= requestAnimationFrame(this.sync);
+  private scheduleRender(): void {
+    this.scheduledRender ||= requestAnimationFrame(this.render);
   }
 
-  private cancelScheduledSync(): void {
-    cancelAnimationFrame(this.scheduledSync);
-    this.scheduledSync = 0;
+  private cancelScheduledRender(): void {
+    cancelAnimationFrame(this.scheduledRender);
+    this.scheduledRender = 0;
   }
 }
 

@@ -6,7 +6,7 @@
 
 A bidirectional virtual infinite scroll library, in the style of Discord and Slack.
 
-> Status: early development. The list renders only the visible items and measures them. It does not yet hold the scroll position steady when content above the viewport changes, and it cannot load more items on its own.
+> Status: early development. The list renders only the visible items, measures them, and keeps what is on screen in place when content above it changes. It cannot load more items on its own yet, and momentum scrolling in Safari has not been verified.
 
 ## Target spec
 
@@ -52,6 +52,7 @@ pnpm test        # run all tests
 pnpm typecheck   # type-check all packages
 pnpm build       # build all packages to dist/
 pnpm demo        # open the demo page, running against the library's source
+pnpm demo --host # the same, also reachable from a phone on the same network
 ```
 
 ### Testing
