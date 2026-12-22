@@ -11,7 +11,7 @@ A virtual list for chat-style interfaces, in the manner of Discord and Slack: lo
 - More items can be loaded at either end. What is on screen stays where it is while they arrive, also in the middle of a momentum scroll on iOS Safari.
 - Items can be inserted, updated and removed anywhere.
 - A list can follow its end the way a chat does, and tells the application where it is.
-- The core is plain TypeScript and DOM, with no dependencies.
+- The core is plain TypeScript and DOM, with no dependencies. A React component sits on top of it.
 
 > Early development: not published yet, and the API will change. [Status](#status) lists what is done, what has been tried on a phone and what is missing.
 
@@ -76,6 +76,37 @@ list.update(list.items.indexOf(temporaryId), message.id); // same place, same el
 ```
 
 `list.atEnd` and `list.visibleRange` are what a "new messages" button and read receipts are built on. The [examples](#examples) show both, along with a message that fails to send.
+
+### With React
+
+```tsx
+import { VirtualList } from "@rotulum/react";
+
+function Messages() {
+  const [ids, setIds] = useState(initialIds);
+  const [hasOlder, setHasOlder] = useState(true);
+
+  return (
+    <VirtualList
+      className="messages" // an element with a height and `overflow-y: auto`
+      items={ids}
+      renderItem={(id) => <Message id={id} />}
+      followEnd
+      hasMoreBefore={hasOlder}
+      onStartReached={async () => {
+        // Guard against overlapping requests as in the first example.
+        const older = await fetchOlderMessages(ids[0]);
+        setIds((current) => [...older, ...current]);
+        setHasOlder(older.length > 0);
+      }}
+    />
+  );
+}
+```
+
+The component takes the keys of its items as a prop and brings the list in line with them on every change. Items that are in both the old and the new keys are left alone, wherever items were added or removed around them, and keep the state of the components rendered for them. Where items are replaced by as many new ones in the same place, they are taken to be the same items under new keys: replacing a temporary id by the final one keeps the message where it is.
+
+`renderItem` returns what an item shows. The other props are the options below; callbacks, `hasMoreBefore` and `hasMoreAfter` may change from render to render, the rest is read when the component mounts. A ref gives `scrollToIndex`, `scrollToStart`, `scrollToEnd`, `atEnd` and `visibleRange`. `scrollsWithPage` makes it a list that scrolls with the page.
 
 ### Scrolling with the page
 
@@ -152,6 +183,7 @@ This suits a feed that grows downwards. It comes with limits that a scroller of 
 | [Mark as read](demo/src/examples/read-receipts.ts) | Acting on the items that are in view |
 | [Jump to a message](demo/src/examples/jump-to-message.ts) | Going to an item and aligning it in the viewport |
 | [Edit and remove](demo/src/examples/edit-and-remove.ts) | Changing, resizing and removing items found by key |
+| [With React](demo/src/examples/react-chat.tsx) | The chat as a React component, driven by state |
 | [Scroll with the page](demo/src/examples/page-scroll.ts) | A list without a scroller of its own |
 
 ## Status
@@ -170,7 +202,7 @@ This suits a feed that grows downwards. It comes with limits that a scroller of 
 | Inserting, editing, appending and removing anywhere | Done |
 | Items kept in chunks with a height sum each | Done |
 | A core in TypeScript and DOM | Done |
-| React and other libraries on top of it | Not started. The core is built for it: an adapter renders into the elements the list creates |
+| React and other libraries on top of it | A React component is there. Other libraries can be served the same way: an adapter renders into the elements the list creates |
 
 ### What has been tried on a phone
 
@@ -205,7 +237,7 @@ Momentum scrolling, the bounce at the ends of a list and the on-screen keyboard 
 | Package | Description | Status |
 | --- | --- | --- |
 | `@rotulum/core` | Framework-free core in TypeScript and DOM | Feature-complete for the goals above; not published |
-| `@rotulum/react` | React adapter on top of the core | Not started |
+| `@rotulum/react` | React component on top of the core, for React 18 and later | First version; not published |
 
 ## Development
 

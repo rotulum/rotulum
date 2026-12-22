@@ -1,6 +1,6 @@
 # rotulum
 
-A virtual list for chat-style interfaces. Only the items near the viewport are in the document, more can be loaded at either end, and what is on screen stays where it is while things around it change. `packages/core` is plain TypeScript and DOM; framework adapters are meant to sit on top of it. The README describes the API from the application's side.
+A virtual list for chat-style interfaces. Only the items near the viewport are in the document, more can be loaded at either end, and what is on screen stays where it is while things around it change. `packages/core` is plain TypeScript and DOM; framework adapters sit on top of it, and `packages/react` is the first. The README describes the API from the application's side.
 
 ## Commands
 
@@ -9,8 +9,8 @@ A virtual list for chat-style interfaces. Only the items near the viewport are i
 | `pnpm test` | All tests: in Node, Chromium and WebKit |
 | `pnpm test:node` | Only the tests that need no DOM, for quick feedback |
 | `pnpm test:browser` | Every test in both browsers |
-| `pnpm typecheck` | Type-checks the core and the examples |
-| `pnpm build` | Builds the core to `packages/core/dist` |
+| `pnpm typecheck` | Type-checks the packages and the examples |
+| `pnpm build` | Builds the packages to their `dist` directories |
 | `pnpm demo` | Serves the examples from source; add `--host` to open them on a phone |
 | `pnpm check:examples` | Builds the examples and uses each one in both browsers |
 
@@ -23,6 +23,7 @@ Once per machine: `pnpm exec playwright install chromium webkit`.
 - `packages/core/src/viewport.ts`: what a list scrolls in, an element or the page.
 - `packages/core/src/scroll-activity.ts`: whether the user is scrolling right now.
 - `packages/core/src/pull-gesture.ts`: the pull-to-refresh gesture.
+- `packages/react/src/virtual-list.tsx`: the React component. It keeps a core list in line with its props and renders item content through portals. `sync-keys.ts` turns a change of the `items` prop into inserts, removals and renames.
 - `packages/core/test/`: helpers for browser tests. `list-harness.ts` builds lists and reads positions off the screen.
 - `demo/src/examples/`: one file per example, shown on the page together with its source. Page furniture and the pretend server are in `demo/src/lib/`.
 - `demo/scripts/check-examples.mjs`: what `pnpm check:examples` runs.
@@ -42,6 +43,7 @@ Once per machine: `pnpm exec playwright install chromium webkit`.
 4. **Do not mount items from a ResizeObserver callback.** Browsers report that as a resize loop. Schedule a render instead.
 5. **Calls to the application go through `tell`**, so they run after the list is done and never after `destroy`.
 6. **Everything in the repository is written in English**: code, comments, documentation, commit messages.
+7. **An adapter never lets its framework and the list fight over the same DOM.** The list owns the item elements and may empty them; the React component renders into an element of its own inside each.
 
 ## Tests
 
