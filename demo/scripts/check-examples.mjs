@@ -254,6 +254,37 @@ const checks = {
     };
   },
 
+  async "react-chat"(page) {
+    await page.waitForTimeout(600);
+    const atStart = await gapBelowLast(page);
+    await press(page, "Receive a message");
+    await page.waitForTimeout(300);
+    const afterReceiving = await gapBelowLast(page);
+    await press(page, "Send a message");
+    await page.waitForTimeout(150);
+    const rightAway = await lastLabel(page);
+    await page.waitForTimeout(900);
+    const later = await lastLabel(page);
+    await wheel(page, -300, 6);
+    await page.waitForTimeout(400);
+    const older = await page.evaluate(() => document.querySelectorAll(".message").length > 0);
+    await press(page, "Receive a message");
+    await page.waitForTimeout(300);
+    const button = page.locator("button", { hasText: "Jump to latest" });
+    const whileAway = await button.textContent();
+    await button.click();
+    await page.waitForTimeout(400);
+    return {
+      "starts at the latest message": atStart <= 1,
+      "stays there when a message arrives": afterReceiving <= 1,
+      "shows a sent message at once": rightAway === "sending",
+      "confirms it in place": /^#\d+$/.test(later),
+      "shows messages while scrolled up": older,
+      "counts what arrives while reading older ones": whileAway === "Jump to latest (1 new)",
+      "jumps back to the latest": (await gapBelowLast(page)) <= 1,
+    };
+  },
+
   async "page-scroll"(page) {
     await page.waitForTimeout(500);
     const first = await count(page, "Items");

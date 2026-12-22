@@ -17,6 +17,8 @@ import * as pageScroll from "./page-scroll.js";
 import pageScrollSource from "./page-scroll.ts?raw";
 import * as pullToLoad from "./pull-to-load.js";
 import pullToLoadSource from "./pull-to-load.ts?raw";
+import * as reactChat from "./react-chat.js";
+import reactChatSource from "./react-chat.tsx?raw";
 import * as readReceipts from "./read-receipts.js";
 import readReceiptsSource from "./read-receipts.ts?raw";
 
@@ -96,6 +98,13 @@ export const examples: Example[] = [
     summary: "Every message can be edited, expanded and removed. What is on screen above the change stays where it is.",
     ...editAndRemove,
     source: editAndRemoveSource,
+  },
+  {
+    id: "react-chat",
+    title: "With React",
+    summary: "The chat as a React component. Receive and send messages, scroll up for older ones: the list follows the component's state.",
+    ...reactChat,
+    source: reactChatSource,
   },
   {
     id: "page-scroll",

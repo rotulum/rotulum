@@ -7,9 +7,14 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@rotulum/core": "workspace:*"
+    "@rotulum/core": "workspace:*",
+    "@rotulum/react": "workspace:*",
+    "react": ">=18",
+    "react-dom": ">=18"
   },
   "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "vite": "^8.4.4"
   }
 }

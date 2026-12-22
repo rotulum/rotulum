@@ -81,6 +81,11 @@ nav a[aria-current] {
   text-decoration: none;
 }
 
+/* An example rendered by React puts its elements straight into the stage. */
+.react-root {
+  display: contents;
+}
+
 /* The example: its controls, then its list in the height that is left. */
 .stage {
   display: flex;

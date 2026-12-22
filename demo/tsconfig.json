@@ -4,9 +4,11 @@
     "module": "Preserve",
     "moduleResolution": "Bundler",
     "noEmit": true,
+    "jsx": "react-jsx",
     "types": ["vite/client"],
     "paths": {
-      "@rotulum/core": ["../packages/core/src/index.ts"]
+      "@rotulum/core": ["../packages/core/src/index.ts"],
+      "@rotulum/react": ["../packages/react/src/index.ts"]
     }
   },
   "include": ["src"]
