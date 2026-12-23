@@ -2,6 +2,7 @@
   "name": "@rotulum/core",
   "version": "0.0.0",
   "description": "Framework-free core of rotulum, a bidirectional virtual infinite scroll library",
+  "license": "MIT",
   "type": "module",
   "sideEffects": false,
   "exports": {

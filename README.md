@@ -224,7 +224,7 @@ Momentum scrolling, the bounce at the ends of a list and the on-screen keyboard 
 - Keeping chosen items in the document when they scroll out of view, and accessibility attributes.
 - A setting for how close to the end still counts as at the end. It is one pixel now.
 - Horizontal lists, grids and server-side rendering. These are not planned.
-- A release: no licence, no published package and no continuous integration yet.
+- A release: no published package and no continuous integration yet.
 
 ### Known limits
 
@@ -272,3 +272,7 @@ A test file named `*.browser.test.ts` needs a DOM and runs only in the browsers.
 `pnpm check:examples` goes one step further: it opens every example at the size of a phone and uses it as a person would, with real touch input where Chromium allows it.
 
 The browsers are headless builds of the Chrome and Safari engines at a device pixel ratio of 2. They are not the Chrome and Safari apps, which is why the behaviours listed under [Status](#what-has-been-tried-on-a-phone) are checked on a device.
+
+## Licence
+
+[MIT](LICENSE)
