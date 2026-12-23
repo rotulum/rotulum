@@ -106,6 +106,20 @@ test("scrollToIndex puts an item at the top of the viewport, however tall its ne
   expect(firstVisibleKey(harness)).toBe(5_000);
 });
 
+test("scrollToIndex lines an item up exactly, also where the scroll position cannot", async () => {
+  // Heights with fractions, so that items start at fractions of a pixel.
+  const harness = createList(2_000, (key) => 30.3 + (key % 5) * 7.7);
+  const { list, scroller } = harness;
+  await settle(harness);
+
+  for (const index of [501, 502, 503]) {
+    list.scrollToIndex(index);
+    await settle(harness);
+    await scrollingStopped();
+    expect(viewportTop(scroller, index)).toBeCloseTo(0, 1);
+  }
+});
+
 test("scrollToIndex goes as far as the list can be scrolled", async () => {
   const harness = createList(200, () => ESTIMATE);
   const { list, scroller } = harness;

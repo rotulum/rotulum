@@ -642,14 +642,7 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     // The track has to reach its new height before the browser accepts a
     // position further down.
     this.place();
-    // The browser rounds the position. Keep the remainder, or the items would
-    // shift by that fraction of a pixel. A larger difference means the
-    // position ran into the start or the end, and there is nothing to keep.
-    const rounding = this.setScrollTop(wanted) - wanted;
-    if (rounding !== 0 && Math.abs(rounding) < 1) {
-      this.base += rounding;
-      this.place();
-    }
+    this.setScrollTop(wanted);
   };
 
   /** Where the first item belongs within the track when nothing is being made up for. */
@@ -764,12 +757,22 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     this.render();
   }
 
-  /** Sets the scroll position and returns what the browser made of it. */
-  private setScrollTop(wanted: number): number {
+  /**
+   * Sets the scroll position. The browser rounds it, and the items move by
+   * the remainder, so that they end up where the exact position would have
+   * shown them and not a fraction of a pixel off.
+   */
+  private setScrollTop(wanted: number): void {
     const { scrollElement } = this.viewport;
     scrollElement.scrollTop = wanted;
     this.lastScrollTop = scrollElement.scrollTop;
-    return this.lastScrollTop;
+    const rounding = this.lastScrollTop - wanted;
+    // A larger difference means the position ran into the start or the end,
+    // and there is nothing to keep.
+    if (rounding !== 0 && Math.abs(rounding) < 1) {
+      this.base += rounding;
+      this.place();
+    }
   }
 
   private mount(key: K, before: Element | null): void {
