@@ -108,6 +108,8 @@ The component takes the keys of its items as a prop and brings the list in line 
 
 `renderItem` returns what an item shows. The other props are the options below; callbacks, `hasMoreBefore` and `hasMoreAfter` may change from render to render, the rest is read when the component mounts. A ref gives `scrollToIndex`, `scrollToStart`, `scrollToEnd`, `atEnd` and `visibleRange`. `scrollsWithPage` makes it a list that scrolls with the page.
 
+On a server the component renders its element empty, and the items appear in the browser. Where components are server components unless they say otherwise, as in Next.js, use it from a client component: its props include functions, which a server component cannot pass on.
+
 ### Scrolling with the page
 
 A list does not need a scroller of its own. Leave `scroller` out and name the element to render into, and the list scrolls with the page:

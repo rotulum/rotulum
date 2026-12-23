@@ -1,6 +1,6 @@
 import { VirtualList as CoreList } from "@rotulum/core";
 import type { ItemKey, ItemRange, ScrollAlign, VirtualListOptions } from "@rotulum/core";
-import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ForwardedRef, ReactElement, ReactNode, Ref } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { syncKeys } from "./sync-keys.js";
@@ -44,6 +44,12 @@ export interface VirtualListHandle {
   readonly visibleRange: ItemRange;
 }
 
+/**
+ * `useLayoutEffect` where there is a layout. On a server no effect runs, and
+ * React 18 warns about every layout effect it comes across there.
+ */
+const useBrowserLayoutEffect = typeof document === "undefined" ? useEffect : useLayoutEffect;
+
 /** Whether there is more to load at each end: as the props say, or else whether there is a callback to load it. */
 function hasMore<K extends ItemKey>(props: VirtualListProps<K>): { before: boolean; after: boolean } {
   return {
@@ -67,7 +73,7 @@ function VirtualListComponent<K extends ItemKey>(
   const [hosts] = useState(() => new Map<K, HTMLElement>());
   const [, setRevision] = useState(0);
 
-  useLayoutEffect(() => {
+  useBrowserLayoutEffect(() => {
     const root = element.current!;
     const initial = latest.current;
     let alive = true;
@@ -127,16 +133,16 @@ function VirtualListComponent<K extends ItemKey>(
   }, [hosts]);
 
   const { items } = props;
-  useLayoutEffect(() => {
+  useBrowserLayoutEffect(() => {
     syncKeys(list.current!, synced.current, items);
     synced.current = items;
   }, [items]);
 
   const more = hasMore(props);
-  useLayoutEffect(() => {
+  useBrowserLayoutEffect(() => {
     list.current!.hasMoreBefore = more.before;
   }, [more.before]);
-  useLayoutEffect(() => {
+  useBrowserLayoutEffect(() => {
     list.current!.hasMoreAfter = more.after;
   }, [more.after]);
 
