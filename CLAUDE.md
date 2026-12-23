@@ -33,11 +33,12 @@ Once per machine: `pnpm exec playwright install chromium webkit`.
 - The scroller gets a `track` as tall as all items, and in it a `slice` holding the rendered items in normal flow. Rendered items are measured with a ResizeObserver; the others count as the average of the measured ones.
 - When something above the viewport changes, the item to hold still (`findAnchor`) would move. The list makes up for it by moving the items inside the track (`base`), and puts them back with a single scroll once the user has stopped scrolling (`rebase`).
 - While more can be loaded before the first item, `base` rests at `headroom` instead of 0, so that items arriving during a scroll land inside the scrollable area.
+- Room above the first item that outlives its purpose, because nothing more can be loaded, is taken away at the latest when a scroll runs into it. The user never scrolls through nothing with nothing on its way.
 - A list with `followEnd` that was scrolled to its end keeps its end at the bottom of the viewport instead of holding an item.
 
 ## Rules that hold everywhere
 
-1. **Never write the scroll position while the user is scrolling.** It cuts momentum scrolling short on iOS and is overridden during a scrollbar drag. All writes go through `setScrollTop`, from `rebase` when `ScrollActivity` is idle, or from the `scrollTo…` methods the application calls.
+1. **Never write the scroll position while the user is scrolling.** It cuts momentum scrolling short on iOS and is overridden during a scrollbar drag. All writes go through `setScrollTop`, from `rebase` when `ScrollActivity` is idle, or from the `scrollTo…` methods the application calls. The one exception is a scroll that has passed the first item with nothing more to load (`ranPastStart`): cutting it short is the point, and it waits until no finger or mouse button is down.
 2. **The list reports, the application decides.** It says when an end is reached, where it is, and that it is being pulled. It does not run requests, retry them or decide what a gesture means.
 3. **Positions come from what is on screen**, through `getBoundingClientRect`, not from `scrollTop`. That is what makes page scrolling, padding and content before the list work.
 4. **Do not mount items from a ResizeObserver callback.** Browsers report that as a resize loop. Schedule a render instead.

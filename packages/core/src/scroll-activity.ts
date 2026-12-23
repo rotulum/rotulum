@@ -35,6 +35,11 @@ export class ScrollActivity {
     return !this.held && this.quietTimer === 0;
   }
 
+  /** Whether a finger or mouse button is down, and so in control of where the scroll goes. */
+  get steered(): boolean {
+    return this.held;
+  }
+
   destroy(): void {
     clearTimeout(this.quietTimer);
     this.element.removeEventListener("scroll", this.startQuietPeriod);

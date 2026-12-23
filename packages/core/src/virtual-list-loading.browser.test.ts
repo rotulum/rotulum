@@ -176,6 +176,69 @@ test("stopping above the first item with part of the list in view stays there", 
   expect(viewportTop(scroller, 0)).toBe(100);
 });
 
+/**
+ * A list that was told, in the middle of a scroll with the mouse down, that
+ * there is nothing more to load. The headroom is still there: taking it away
+ * means writing the scroll position.
+ */
+async function createListThatRanOutDuringScroll(): Promise<Harness & { release: () => void }> {
+  const harness = createLoadingList({ hasMoreBefore: true });
+  await settle(harness);
+  await scrollingStopped();
+  const release = holdMouse(harness.scroller);
+  harness.list.hasMoreBefore = false;
+  expect(harness.scroller.scrollTop).toBe(HEADROOM);
+  return { ...harness, release };
+}
+
+test("a scroll that runs past the first item with nothing more to load ends at the first item", async () => {
+  const { scroller, release } = await createListThatRanOutDuringScroll();
+  release();
+
+  // The scroll goes on without the mouse, as a flick or a wheel does, and
+  // passes the first item.
+  scroller.scrollTop = HEADROOM - 100;
+  // Three frames are long before the scroll counts as over.
+  await nextFrames(3);
+
+  expect(scroller.scrollTop).toBe(0);
+  expect(viewportTop(scroller, 0)).toBe(0);
+  expect(scroller.scrollHeight).toBe(200 * ESTIMATE);
+});
+
+test("a scroll past the first item is left alone while the mouse steers it, and ends when it lets go", async () => {
+  const { scroller, release } = await createListThatRanOutDuringScroll();
+  scroller.scrollTop = HEADROOM - 100;
+  const scrollWrites = countScrollWrites(scroller);
+  await nextFrames(3);
+  expect(scrollWrites()).toBe(0);
+  expect(viewportTop(scroller, 0)).toBe(100);
+
+  release();
+
+  await expect.poll(() => scroller.scrollTop).toBe(0);
+  expect(viewportTop(scroller, 0)).toBe(0);
+});
+
+test("a scroll past the first item goes on while more can be loaded there", async () => {
+  const harness = createLoadingList({ hasMoreBefore: true });
+  const { list, scroller } = harness;
+  await settle(harness);
+  await scrollingStopped();
+  const release = holdMouse(scroller);
+  // Twenty items, 800px, arrive in the middle of the scroll and are made up for.
+  list.insert(0, keysFrom(1_000, 20));
+  release();
+
+  // The scroll goes on without the mouse and passes the first of them.
+  scroller.scrollTop = HEADROOM - 800 - 100;
+  const scrollWrites = countScrollWrites(scroller);
+  await nextFrames(3);
+
+  expect(scrollWrites()).toBe(0);
+  expect(viewportTop(scroller, 1_000)).toBe(100);
+});
+
 test("gives up the headroom when told that there is nothing more to load, and asks no more", async () => {
   const reached = counter();
   const harness = createLoadingList({ onStartReached: reached.call });

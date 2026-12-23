@@ -7,8 +7,12 @@ import { afterEach, beforeEach, expect } from "vitest";
 const errors: string[] = [];
 window.addEventListener("error", (event) => errors.push(event.message));
 
-beforeEach(() => {
+beforeEach(async () => {
   errors.length = 0;
+  // A test that ends on a frame it waited for would hand the middle of that
+  // frame to the next test: after the browser has sent the frame's scroll
+  // events, and before it measures. Start every test in a task of its own.
+  await new Promise((resolve) => setTimeout(resolve));
 });
 
 afterEach(() => {

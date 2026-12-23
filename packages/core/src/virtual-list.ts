@@ -176,6 +176,11 @@ interface Anchor<K> extends ItemPoint<K> {
  * while more can be loaded there, the first item rests `headroom` pixels into
  * the track instead of at its top.
  *
+ * One scroll is not left alone: the one that passes the first item when
+ * nothing can be loaded before it, into room that is only waiting to be taken
+ * away. That scroll has reached the start of the list, and the list ends it
+ * there, as the top of the scrollable area would have.
+ *
  * With `followEnd`, a list that was scrolled to its end keeps its end at the
  * bottom of the viewport instead of holding its first visible item still.
  */
@@ -428,10 +433,23 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     if (scrollTop !== this.lastScrollTop) {
       this.lastScrollTop = scrollTop;
       this.target = undefined;
+      if (this.ranPastStart()) this.rebase();
       this.setAtEnd(this.isAtEnd());
     }
     this.render();
   };
+
+  /**
+   * Whether a scroll has gone past the first item, into room that is there
+   * only until the scroll is over, while nothing can be loaded into it. The
+   * list takes the room away then, which ends the scroll at the first item:
+   * the alternative is a view of nothing for as long as the scroll goes on.
+   * A scroll that a finger or the mouse steers cannot be ended. The room goes
+   * when they let go.
+   */
+  private ranPastStart(): boolean {
+    return !this.moreBefore && !this.activity.steered && this.position < 0;
+  }
 
   private readonly onViewportResize = (): void => {
     this.keepEndOrNote();

@@ -154,12 +154,17 @@ const checks = {
     const whileAway = await button.textContent();
     await button.click();
     await page.waitForTimeout(400);
+    const backAtLatest = await gapBelowLast(page);
+    const countAfterwards = await button.textContent();
+    // Back through the whole conversation and on, in one scroll without a pause.
+    await wheel(page, -300, 280);
     return {
       "starts at the latest message": atStart <= 1,
       "stays there when a message arrives": afterReceiving <= 1,
       "counts what arrives while reading older ones": whileAway === "Jump to latest (2 new)",
-      "jumps back to the latest": (await gapBelowLast(page)) <= 1,
-      "and forgets the count": (await button.textContent()) === "Jump to latest",
+      "jumps back to the latest": backAtLatest <= 1,
+      "and forgets the count": countAfterwards === "Jump to latest",
+      "a scroll that outruns the conversation ends at its first message": (await topOf(page, "#-500")) === 0,
     };
   },
 

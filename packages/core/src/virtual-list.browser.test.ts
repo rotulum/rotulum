@@ -513,6 +513,29 @@ test("leaves the scroll position alone during a scroll and catches up afterwards
   expect(scrollWrites()).toBe(1);
 });
 
+test("a scroll that goes on after the mouse lets go, as a flick does, is left alone until it is over", async () => {
+  const harness = createList(200);
+  const { list, scroller } = harness;
+  scroller.scrollTop = 2_000;
+  await settle(harness);
+  await scrollingStopped();
+  const release = holdMouse(scroller);
+  // Ten items arrive above the viewport and are made up for.
+  list.insert(0, keysFrom(1_000, 10));
+  const key = firstVisibleKey(harness);
+  release();
+
+  scroller.scrollTop -= 100;
+  const scrollWrites = countScrollWrites(scroller);
+  // Three frames are long before the scroll counts as over.
+  await nextFrames(3);
+  expect(scrollWrites()).toBe(0);
+  expect(viewportTop(scroller, key)).toBe(100);
+
+  await expect.poll(() => scrollWrites()).toBe(1);
+  expect(viewportTop(scroller, key)).toBe(100);
+});
+
 test("catching up does not move the items by a fraction of a pixel", async () => {
   const harness = createList(2_000, (key) => 30.3 + (key % 5) * 7.7);
   const { scroller } = harness;

@@ -8,7 +8,8 @@ import { range, Server } from "../lib/server.js";
 import type { Stage } from "../lib/stage.js";
 
 export function mount(stage: Stage): void {
-  const server = new Server(-5_000, 0);
+  // A conversation short enough to scroll back to its beginning.
+  const server = new Server(-500, 0);
   let loadingOlder = false;
   let unread = 0;
 

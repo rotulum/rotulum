@@ -175,6 +175,28 @@ test("stopping in the headroom of a list in a page goes back to its first item",
   expect(viewportTop(scroller, 0)).toBe(0);
 });
 
+test("a scroll that runs past the first item of a list in a page finds what precedes the list there", async () => {
+  const harness = createPageList(200, { hasMoreBefore: true, headroom: 1_000 });
+  const { list, scroller } = harness;
+  scroller.scrollTop = HEADER + 1_000;
+  await settle(harness);
+  await scrollingStopped();
+  // Told in the middle of a scroll that there is nothing more, the list keeps the headroom for now.
+  const release = holdMouse(scroller);
+  list.hasMoreBefore = false;
+  expect(viewportTop(scroller, 0)).toBe(0);
+  release();
+
+  // The scroll goes on without the mouse and passes the first item.
+  scroller.scrollTop = HEADER + 1_000 - 100;
+  // Three frames are long before the scroll counts as over.
+  await nextFrames(3);
+
+  // The first item has not moved, and the end of the header is above it.
+  expect(viewportTop(scroller, 0)).toBe(100);
+  expect(scroller.scrollTop).toBe(HEADER - 100);
+});
+
 test("items that lie above the track for a while do not cover what precedes the list", async () => {
   // The first five items are 100px tall and all others 60px.
   const harness = createPageList(200, {}, (key) => (key < 5 ? 100 : 60));

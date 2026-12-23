@@ -417,6 +417,32 @@ test("says whether the list is at its end, and when that changes", async () => {
   expect(changes).toEqual([false, true, false, true]);
 });
 
+test("a list that fits in the viewport is still at its end after a scroll that ran past its first item", async () => {
+  const changes: boolean[] = [];
+  // Five items of 50px in a viewport of 300px, with room above them for more.
+  const harness = createList(5, () => 50, {
+    hasMoreBefore: true,
+    headroom: 1_000,
+    onAtEndChange: (atEnd) => changes.push(atEnd),
+  });
+  const { list, scroller } = harness;
+  await settle(harness);
+  await scrollingStopped();
+  // Told in the middle of a scroll that there is nothing more, the list keeps the room for now.
+  const release = holdMouse(scroller);
+  list.hasMoreBefore = false;
+  release();
+
+  // The scroll goes on into that room, and the list ends it at its first item.
+  scroller.scrollTop -= 100;
+  await expect.poll(() => scroller.scrollTop).toBe(0);
+  await scrollingStopped();
+
+  expect(viewportTop(scroller, 0)).toBe(0);
+  expect(list.atEnd).toBe(true);
+  expect(changes).toEqual([]);
+});
+
 test("a list that follows its end stays at its end, and says nothing, when items are added there", async () => {
   const changes: boolean[] = [];
   const harness = await createListAtItsEnd({ onAtEndChange: (atEnd) => changes.push(atEnd) });

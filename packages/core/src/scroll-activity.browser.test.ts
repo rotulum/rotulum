@@ -48,6 +48,21 @@ test("is busy from a scroll until a moment after the last scroll event", async (
   expect(idleCount()).toBe(1);
 });
 
+test("is steered while a finger or mouse button is down, and not during the scroll that follows", async () => {
+  const { scroller, activity } = watchScroller();
+  scroller.scrollTop = 100;
+  await expect.poll(() => activity.idle).toBe(false);
+  expect(activity.steered).toBe(false);
+
+  scroller.dispatchEvent(touchEvent("touchstart", 1));
+  expect(activity.steered).toBe(true);
+
+  // What follows a lifted finger is momentum: still a scroll, with nobody steering it.
+  window.dispatchEvent(touchEvent("touchend", 0));
+  expect(activity.steered).toBe(false);
+  expect(activity.idle).toBe(false);
+});
+
 test("stays busy while a mouse button is down", async () => {
   const { scroller, activity, idleCount } = watchScroller();
   scroller.dispatchEvent(new MouseEvent("mousedown"));
