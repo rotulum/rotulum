@@ -543,7 +543,9 @@ test("catching up does not move the items by a fraction of a pixel", async () =>
   await settle(harness);
   await scrollingStopped();
   const release = holdMouse(scroller);
+  const scrollTop = scroller.scrollTop;
   await userEvent.wheel(scroller, { delta: { y: -700 } });
+  await expect.poll(() => scroller.scrollTop).toBe(scrollTop - 700);
   await settle(harness);
   const scrollWrites = countScrollWrites(scroller);
   const key = firstVisibleKey(harness);
@@ -597,7 +599,9 @@ test("the end of the list is where scrolling ends, also while a scroll is being 
   await scrollingStopped();
   const release = holdMouse(scroller);
   // More of the tall items are measured above the viewport and made up for.
+  const scrollTop = scroller.scrollTop;
   await userEvent.wheel(scroller, { delta: { y: -200 } });
+  await expect.poll(() => scroller.scrollTop).toBe(scrollTop - 200);
   await settle(harness);
 
   // Jump to the end twice: the first jump can land short of it, because the
