@@ -223,9 +223,9 @@ Momentum scrolling, the bounce at the ends of a list and the on-screen keyboard 
 | Momentum carries on while older items load above | Confirmed |
 | Touches at the first and last item do not move the page behind the list | Confirmed |
 | A scroll that passes the first item once nothing more can be loaded ends there | Confirmed |
-| Pull to load | Not tried yet |
-| A chat when the keyboard opens | Not tried yet |
-| A list that scrolls with the page | Not tried yet |
+| Pull to load | Confirmed |
+| A chat when the keyboard opens | Confirmed |
+| A list that scrolls with the page | Confirmed |
 
 ### What is missing
 
