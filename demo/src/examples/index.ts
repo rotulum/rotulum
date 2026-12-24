@@ -1,26 +1,26 @@
 import type { Stage } from "../lib/stage.js";
 import * as chat from "./chat.js";
-import chatSource from "./chat.ts?raw";
+import chatSource from "./chat.ts?highlighted";
 import * as editAndRemove from "./edit-and-remove.js";
-import editAndRemoveSource from "./edit-and-remove.ts?raw";
+import editAndRemoveSource from "./edit-and-remove.ts?highlighted";
 import * as jumpToMessage from "./jump-to-message.js";
-import jumpToMessageSource from "./jump-to-message.ts?raw";
+import jumpToMessageSource from "./jump-to-message.ts?highlighted";
 import * as largeList from "./large-list.js";
-import largeListSource from "./large-list.ts?raw";
+import largeListSource from "./large-list.ts?highlighted";
 import * as loadBothWays from "./load-both-ways.js";
-import loadBothWaysSource from "./load-both-ways.ts?raw";
+import loadBothWaysSource from "./load-both-ways.ts?highlighted";
 import * as loadMore from "./load-more.js";
-import loadMoreSource from "./load-more.ts?raw";
+import loadMoreSource from "./load-more.ts?highlighted";
 import * as optimisticSend from "./optimistic-send.js";
-import optimisticSendSource from "./optimistic-send.ts?raw";
+import optimisticSendSource from "./optimistic-send.ts?highlighted";
 import * as pageScroll from "./page-scroll.js";
-import pageScrollSource from "./page-scroll.ts?raw";
+import pageScrollSource from "./page-scroll.ts?highlighted";
 import * as pullToLoad from "./pull-to-load.js";
-import pullToLoadSource from "./pull-to-load.ts?raw";
+import pullToLoadSource from "./pull-to-load.ts?highlighted";
 import * as reactChat from "./react-chat.js";
-import reactChatSource from "./react-chat.tsx?raw";
+import reactChatSource from "./react-chat.tsx?highlighted";
 import * as readReceipts from "./read-receipts.js";
-import readReceiptsSource from "./read-receipts.ts?raw";
+import readReceiptsSource from "./read-receipts.ts?highlighted";
 
 /** One example: a small program that shows a single thing the list does. */
 export interface Example {
@@ -31,7 +31,7 @@ export interface Example {
   summary: string;
   /** Builds the example on a stage. */
   mount(stage: Stage): void;
-  /** The file the example is written in, as shown below it. */
+  /** The file the example is written in, as HTML with its syntax coloured. */
   source: string;
 }
 

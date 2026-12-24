@@ -3,22 +3,122 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>rotulum examples</title>
+    <title>rotulum · a virtual list for chat-style interfaces</title>
+    <meta
+      name="description"
+      content="A virtual list for chat-style interfaces: long, loaded in both directions, and steady under the user's finger. Plain TypeScript and DOM, with a React component on top."
+    />
+    <meta property="og:title" content="rotulum" />
+    <meta property="og:description" content="A virtual list for chat-style interfaces, in the manner of Discord and Slack." />
+    <meta property="og:image" content="https://rotulum.github.io/rotulum/icon-512.png" />
     <link rel="icon" href="/icon.svg" />
   </head>
   <body>
+    <header class="top">
+      <a class="brand" href="./"><img src="/icon.svg" alt="" width="28" height="28" />rotulum</a>
+      <nav>
+        <a href="examples/">Examples</a>
+        <a href="https://github.com/rotulum/rotulum#api">API</a>
+        <a href="https://www.npmjs.com/package/@rotulum/core">npm</a>
+        <a href="https://github.com/rotulum/rotulum">GitHub</a>
+      </nav>
+    </header>
+
     <main>
-      <header>
-        <h1>rotulum examples</h1>
-        <nav id="examples"></nav>
-        <p id="summary"></p>
-      </header>
-      <section id="stage" class="stage"></section>
-      <details id="source">
-        <summary>Source of this example</summary>
-        <pre><code></code></pre>
-      </details>
+      <section class="hero">
+        <div>
+          <h1>A virtual list for chat-style interfaces</h1>
+          <p class="lead">
+            Long, loaded in both directions, and steady under the user's finger, in the manner of Discord and Slack.
+            Plain TypeScript and DOM, with a React component on top.
+          </p>
+          <pre class="command"><code>npm install @rotulum/core</code></pre>
+          <p class="links">
+            <a class="button primary" href="examples/">Try the examples</a>
+            <a class="button" href="#usage">How to use it</a>
+          </p>
+        </div>
+        <figure>
+          <div id="demo" class="stage"></div>
+          <figcaption>
+            This is the list, not a picture of it. Scroll up: older messages load 50 at a time while you keep reading.
+            <a href="examples/#chat">Its source</a>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section>
+        <h2>What it does</h2>
+        <ul class="features">
+          <li>
+            <strong>Renders what is near the viewport</strong>
+            However many items there are, the document holds the few around what the user sees.
+          </li>
+          <li>
+            <strong>Measures heights</strong>
+            Heights are not declared. Each item is measured when it is rendered, and may change at any time.
+          </li>
+          <li>
+            <strong>Loads at either end</strong>
+            What is on screen stays where it is while more arrives, also in the middle of a momentum scroll on iOS
+            Safari.
+          </li>
+          <li>
+            <strong>Changes anywhere</strong>
+            Insert, update and remove items at any position. Nothing above the change moves.
+          </li>
+          <li>
+            <strong>Follows its end</strong>
+            A list can stay at its latest item the way a chat does, and tells the application where it is.
+          </li>
+          <li>
+            <strong>Leaves the rest to you</strong>
+            It says when an end is reached. Requests, their errors and their retries stay with the application.
+          </li>
+        </ul>
+      </section>
+
+      <section id="usage">
+        <h2>How to use it</h2>
+        <p>
+          A list needs an element to scroll in and a way to fill an item. Items are named by keys, strings or numbers,
+          and the list is told which keys there are.
+        </p>
+
+        <h3>With plain TypeScript and DOM</h3>
+        <pre class="command"><code>npm install @rotulum/core</code></pre>
+        <div id="core-snippet" class="code"></div>
+
+        <h3>With React</h3>
+        <pre class="command"><code>npm install @rotulum/react</code></pre>
+        <div id="react-snippet" class="code"></div>
+        <p>
+          The component takes the keys as a prop and brings the list in line with them on every change. Items that
+          stay keep the state of the components rendered for them.
+        </p>
+
+        <p>
+          Every option and method is described in the
+          <a href="https://github.com/rotulum/rotulum#api">API section of the README</a>.
+        </p>
+      </section>
+
+      <section id="examples">
+        <h2>Examples</h2>
+        <p>
+          Each is a short program for one thing an application does with the list, shown together with its source.
+        </p>
+        <div id="example-cards" class="cards"></div>
+      </section>
     </main>
-    <script type="module" src="/src/main.ts"></script>
+
+    <footer>
+      <p>
+        Released under the <a href="https://github.com/rotulum/rotulum/blob/main/LICENSE">MIT licence</a>. The source
+        is on <a href="https://github.com/rotulum/rotulum">GitHub</a>, the packages are on
+        <a href="https://www.npmjs.com/package/@rotulum/core">npm</a>.
+      </p>
+    </footer>
+    <script type="module" src="/src/pages/home.ts"></script>
   </body>
 </html>

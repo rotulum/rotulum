@@ -11,8 +11,8 @@ A virtual list for chat-style interfaces. Only the items near the viewport are i
 | `pnpm test:browser` | Every test in both browsers |
 | `pnpm typecheck` | Type-checks the packages and the examples |
 | `pnpm build` | Builds the packages to their `dist` directories |
-| `pnpm demo` | Serves the examples from source; add `--host` to open them on a phone |
-| `pnpm check:examples` | Builds the examples and uses each one in both browsers |
+| `pnpm demo` | Serves the site and its examples from source; add `--host` to open them on a phone |
+| `pnpm check:examples` | Builds the site and uses its first page and each example in both browsers |
 
 Once per machine: `pnpm exec playwright install chromium webkit`.
 
@@ -25,7 +25,9 @@ Once per machine: `pnpm exec playwright install chromium webkit`.
 - `packages/core/src/pull-gesture.ts`: the pull-to-refresh gesture.
 - `packages/react/src/virtual-list.tsx`: the React component. It keeps a core list in line with its props and renders item content through portals. `sync-keys.ts` turns a change of the `items` prop into inserts, removals and renames.
 - `packages/core/test/`: helpers for browser tests. `list-harness.ts` builds lists and reads positions off the screen.
+- `demo/`: the site. `index.html` is its first page and `examples/index.html` the page of examples; their scripts and styles are in `demo/src/pages/`.
 - `demo/src/examples/`: one file per example, shown on the page together with its source. Page furniture and the pretend server are in `demo/src/lib/`.
+- `demo/src/snippets/`: the code the first page shows under "How to use it". These files are compiled, not run.
 - `demo/scripts/check-examples.mjs`: what `pnpm check:examples` runs.
 
 ## How the list works
@@ -61,4 +63,4 @@ Momentum scrolling, the bounce at the ends of a list and the on-screen keyboard 
 
 ## Examples
 
-Each example shows one thing an application does with the list, and its source is part of the documentation. When the API or the behaviour changes, change the example and its check in `demo/scripts/check-examples.mjs` with it.
+Each example shows one thing an application does with the list, and its source is part of the documentation. When the API or the behaviour changes, change the example and its check in `demo/scripts/check-examples.mjs` with it, and the snippets on the first page if they show what changed.

@@ -1,5 +1,6 @@
-// Opens every example in Chromium and WebKit, at the size of a phone, uses it
-// the way a person would, and checks what is on screen afterwards.
+// Opens the first page of the site and every example in Chromium and WebKit,
+// at the size of a phone, uses each the way a person would, and checks what is
+// on screen afterwards.
 //
 //   pnpm check:examples
 //
@@ -303,23 +304,56 @@ const checks = {
   },
 };
 
-/** Runs one check. Returns the names of what went wrong, or the reason it was skipped. */
-async function run(engine, name, id, url) {
-  const context = await engine.newContext({ ...PHONE, hasTouch: id === "pull-to-load", isMobile: id === "pull-to-load" && name === "chromium" });
+/** An example does what its own check says, and shows the file it is written in. */
+async function example(id, page, browser) {
+  const claims = await checks[id](page, browser);
+  if (typeof claims === "string") return claims;
+  const source = await page.locator("#source code").textContent();
+  return { ...claims, "shows its source": source.includes("VirtualList") };
+}
+
+/** The first page shows the list itself, how to use it, and the way to every example. */
+async function home(page) {
+  await page.waitForTimeout(600);
+  await press(page, "Receive a message");
+  await page.waitForTimeout(300);
+  const snippet = (name) => page.locator(`#${name}-snippet code`).textContent();
+  const cards = page.locator("#example-cards a");
+  const links = await cards.evaluateAll((all) => all.map((card) => card.getAttribute("href")));
+  const claims = {
+    "the list at the top is a real one": (await count(page, "Loaded")) === 101 && (await gapBelowLast(page)) <= 1,
+    "shows how to use the core": (await snippet("core")).includes('from "@rotulum/core"'),
+    "shows how to use the React component": (await snippet("react")).includes('from "@rotulum/react"'),
+    "links to every example": links.sort().join() === Object.keys(checks).map((id) => `examples/#${id}`).sort().join(),
+  };
+  await cards.filter({ hasText: "Jump to a message" }).click();
+  await page.waitForTimeout(400);
+  claims["a link opens its example"] = (await page.title()) === "Jump to a message · rotulum examples";
+  return claims;
+}
+
+/** Every page of the site: where it is and what should be true of it. */
+const pages = [
+  { name: "home", path: "", check: home },
+  ...Object.keys(checks).map((id) => ({ name: id, path: `examples/#${id}`, check: (page, browser) => example(id, page, browser) })),
+];
+
+/** Checks one page. Returns the names of what went wrong, or the reason it was skipped. */
+async function run(engine, browser, { name, path, check }, url) {
+  const touch = name === "pull-to-load";
+  const context = await engine.newContext({ ...PHONE, hasTouch: touch, isMobile: touch && browser === "chromium" });
   const page = await context.newPage();
   const failures = [];
   page.on("pageerror", (error) => failures.push(`error on the page: ${error.message}`));
-  await page.goto(`${url}#${id}`);
+  await page.goto(url + path);
   await page.waitForTimeout(400);
   try {
-    const claims = await checks[id](page, name);
+    const claims = await check(page, browser);
     if (typeof claims === "string") {
       await context.close();
       return claims;
     }
     for (const [claim, holds] of Object.entries(claims)) if (!holds) failures.push(claim);
-    const source = await page.locator("#source code").textContent();
-    if (!source.includes("VirtualList")) failures.push("shows its source");
   } catch (error) {
     failures.push(`the check itself failed: ${error.message.split("\n")[0]}`);
   }
@@ -333,20 +367,20 @@ const server = await preview({ root, logLevel: "error", preview: { port: 0 } });
 const url = server.resolvedUrls.local[0];
 
 let failed = 0;
-for (const [name, type] of Object.entries({ chromium, webkit })) {
+for (const [browser, type] of Object.entries({ chromium, webkit })) {
   const engine = await type.launch();
-  for (const id of Object.keys(checks)) {
-    const result = await run(engine, name, id, url);
+  for (const page of pages) {
+    const result = await run(engine, browser, page, url);
     if (typeof result === "string") {
-      console.log(`skip ${name} ${id}: ${result}`);
+      console.log(`skip ${browser} ${page.name}: ${result}`);
       continue;
     }
     failed += result.length;
-    console.log(`${result.length === 0 ? "ok  " : "FAIL"} ${name} ${id}`);
+    console.log(`${result.length === 0 ? "ok  " : "FAIL"} ${browser} ${page.name}`);
     for (const failure of result) console.log(`       not true: ${failure}`);
   }
   await engine.close();
 }
 await new Promise((resolve) => server.httpServer.close(resolve));
-console.log(failed === 0 ? "\nEvery example does what it says." : `\n${failed} thing(s) went wrong.`);
+console.log(failed === 0 ? "\nEvery page does what it says." : `\n${failed} thing(s) went wrong.`);
 process.exit(failed === 0 ? 0 : 1);

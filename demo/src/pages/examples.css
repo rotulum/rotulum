@@ -1,0 +1,134 @@
+/*
+ * The page itself never scrolls; only the list does. Without this, a touch
+ * outside the list moves the whole page, and for as long as the page bounces
+ * back, further touches move it too.
+ */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* Except in the example that shows a list scrolling with the page. */
+html.page-scroll,
+html.page-scroll body {
+  height: auto;
+  overflow: visible;
+  overscroll-behavior: auto;
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100dvh;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 20px 16px 12px;
+}
+
+html.page-scroll main {
+  height: auto;
+}
+
+h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+header p {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+
+nav {
+  display: flex;
+  gap: 14px;
+  margin-top: 6px;
+  padding-bottom: 4px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+nav a {
+  color: var(--muted);
+}
+
+nav a[aria-current] {
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+#source summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+#source .code {
+  margin-top: 8px;
+}
+
+#source pre {
+  max-height: 45dvh;
+}
+
+html.page-scroll #source pre {
+  max-height: none;
+}
+
+/* Where there is room, the source stands next to the example instead of below it. */
+@media (min-width: 1200px) {
+  main {
+    display: grid;
+    grid-template: "header source" auto "stage source" minmax(0, 1fr) / 720px minmax(0, 1fr);
+    gap: 12px 24px;
+    max-width: 1440px;
+  }
+
+  header {
+    grid-area: header;
+  }
+
+  .stage {
+    grid-area: stage;
+  }
+
+  #source {
+    display: flex;
+    flex-direction: column;
+    grid-area: source;
+    min-height: 0;
+  }
+
+  #source .code {
+    min-height: 0;
+    overflow: auto;
+  }
+
+  #source pre {
+    max-height: none;
+  }
+}
+
+/* On a phone, leave most of the screen to the list. */
+@media (max-width: 600px) {
+  main {
+    gap: 8px;
+    padding: 10px 10px 6px;
+  }
+
+  h1 {
+    display: none;
+  }
+
+  nav {
+    margin: 0;
+  }
+
+  header p {
+    margin-top: 2px;
+    font-size: 13px;
+  }
+}

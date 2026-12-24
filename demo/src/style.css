@@ -17,68 +17,8 @@
   box-sizing: border-box;
 }
 
-/*
- * The page itself never scrolls; only the list does. Without this, a touch
- * outside the list moves the whole page, and for as long as the page bounces
- * back, further touches move it too.
- */
-html,
 body {
-  height: 100%;
   margin: 0;
-  overflow: hidden;
-  overscroll-behavior: none;
-}
-
-/* Except in the example that shows a list scrolling with the page. */
-html.page-scroll,
-html.page-scroll body {
-  height: auto;
-  overflow: visible;
-  overscroll-behavior: auto;
-}
-
-main {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  height: 100dvh;
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 20px 16px 12px;
-}
-
-html.page-scroll main {
-  height: auto;
-}
-
-h1 {
-  margin: 0;
-  font-size: 22px;
-}
-
-header p {
-  margin: 8px 0 0;
-  color: var(--muted);
-}
-
-nav {
-  display: flex;
-  gap: 14px;
-  margin-top: 6px;
-  padding-bottom: 4px;
-  overflow-x: auto;
-  white-space: nowrap;
-}
-
-nav a {
-  color: var(--muted);
-}
-
-nav a[aria-current] {
-  color: var(--text);
-  font-weight: 600;
-  text-decoration: none;
 }
 
 /* An example rendered by React puts its elements straight into the stage. */
@@ -247,47 +187,25 @@ button[aria-pressed="true"] {
   font-size: 12px;
 }
 
-#source summary {
-  color: var(--muted);
-  cursor: pointer;
+/* Browsers give `code` a typeface of its own; it takes the one around it here. */
+code {
+  font: inherit;
 }
 
-#source pre {
-  max-height: 45dvh;
-  margin: 8px 0 0;
-  padding: 12px;
+/* A file shown as code. The highlighter colours the text; the box around it is ours. */
+.code pre {
+  margin: 0;
+  padding: 12px 14px;
   overflow: auto;
-  font-size: 12px;
-  line-height: 1.5;
-  background: var(--surface);
+  font: 12.5px/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  tab-size: 2;
+  background: var(--surface) !important;
   border: 1px solid var(--border);
   border-radius: 8px;
 }
 
-html.page-scroll #source pre {
-  max-height: none;
-}
-
-/* On a phone, leave most of the screen to the list. */
+/* On a phone, controls and statistics take as little of the screen as they can. */
 @media (max-width: 600px) {
-  main {
-    gap: 8px;
-    padding: 10px 10px 6px;
-  }
-
-  h1 {
-    display: none;
-  }
-
-  nav {
-    margin: 0;
-  }
-
-  header p {
-    margin-top: 2px;
-    font-size: 13px;
-  }
-
   button {
     padding: 4px 8px;
     font-size: 13px;

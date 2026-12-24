@@ -1,0 +1,209 @@
+:root {
+  --accent: light-dark(#2f5fd0, #8fb0ff);
+}
+
+a {
+  color: var(--accent);
+}
+
+.top,
+main,
+footer {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding-top: 16px;
+  padding-bottom: 16px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.top nav {
+  display: flex;
+  gap: 20px;
+}
+
+.top nav a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.top nav a:hover {
+  color: var(--text);
+}
+
+/* The pitch on one side, the list itself on the other. */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+  align-items: center;
+  gap: 48px;
+  padding: 32px 0 24px;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(32px, 5vw, 48px);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.lead {
+  margin: 20px 0;
+  font-size: 18px;
+  color: var(--muted);
+}
+
+/* Something to type into a terminal. */
+.command {
+  margin: 0;
+  padding: 10px 14px;
+  overflow-x: auto;
+  font: 14px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.command code::before {
+  color: var(--muted);
+  content: "$ ";
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 20px 0 0;
+}
+
+.button {
+  padding: 9px 16px;
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.button:hover {
+  border-color: var(--muted);
+}
+
+.button.primary {
+  color: var(--page);
+  background: var(--text);
+  border-color: var(--text);
+}
+
+figure {
+  margin: 0;
+}
+
+/* The example gets a fixed height here; on its own page it gets all there is. */
+figure .stage {
+  flex: none;
+  height: min(520px, 70dvh);
+}
+
+figcaption {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+section {
+  padding: 28px 0;
+}
+
+h2 {
+  margin: 0 0 12px;
+  font-size: 26px;
+  letter-spacing: -0.01em;
+}
+
+h3 {
+  margin: 28px 0 10px;
+  font-size: 18px;
+}
+
+section > p {
+  max-width: 70ch;
+}
+
+.features,
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.features li,
+.cards a {
+  padding: 14px 16px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.features strong,
+.cards strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text);
+}
+
+.cards a {
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.cards a:hover {
+  border-color: var(--muted);
+}
+
+.command + .code {
+  margin-top: 10px;
+}
+
+footer {
+  padding-top: 12px;
+  padding-bottom: 32px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* On a narrow screen the list comes below the pitch. */
+@media (max-width: 860px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    padding-top: 12px;
+  }
+
+  .lead {
+    font-size: 16px;
+  }
+}

@@ -51,4 +51,9 @@ export function mount(stage: Stage): void {
   // An empty list is at its end, so the first messages leave it at the latest one.
   list.insert(0, range(-99, 0));
   showUnread();
+
+  stage.stats(() => ({
+    Loaded: list.items.length,
+    "In the document": list.renderedRange.end - list.renderedRange.start,
+  }));
 }

@@ -180,7 +180,7 @@ This suits a feed that grows downwards. It comes with limits that a scroller of 
 
 ## Examples
 
-`pnpm demo` opens a page of examples, each a short program for one thing an application does with the list. Their source is shown on the page and lives in [`demo/src/examples`](demo/src/examples).
+`pnpm demo` opens a site with an example for each thing an application does with the list. Each is a short program, shown on the page together with its source, which lives in [`demo/src/examples`](demo/src/examples).
 
 | Example | Shows |
 | --- | --- |
@@ -259,9 +259,9 @@ pnpm exec playwright install chromium webkit   # once: download the test browser
 pnpm test            # run all tests
 pnpm typecheck       # type-check all packages
 pnpm build           # build all packages to dist/
-pnpm demo            # open the examples, running against the library's source
+pnpm demo            # serve the site with its examples, running against the library's source
 pnpm demo --host     # the same, also reachable from a phone on the same network
-pnpm check:examples  # build the examples and use each one in both browsers
+pnpm check:examples  # build the site and use its first page and each example in both browsers
 ```
 
 [`CLAUDE.md`](CLAUDE.md) describes how the code is laid out, how the list works and the rules it keeps.
@@ -281,7 +281,7 @@ A test file named `*.browser.test.ts` needs a DOM and runs only in the browsers.
 
 The tests of the React component run twice: with the current React and with React 18, the oldest version it supports.
 
-`pnpm check:examples` goes one step further: it opens every example at the size of a phone and uses it as a person would, with real touch input where Chromium allows it.
+`pnpm check:examples` goes one step further: it opens the first page of the site and every example at the size of a phone and uses each as a person would, with real touch input where Chromium allows it.
 
 Every push runs the type check, the build, the tests and the check of the examples on GitHub.
 
