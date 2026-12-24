@@ -10,15 +10,17 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
-    "test:node": "vitest run --project node",
+    "test:node": "vitest run --project \"node*\"",
     "test:browser": "vitest run --project \"browser*\"",
-    "test:watch": "vitest --project node",
+    "test:watch": "vitest --project \"node*\"",
     "demo": "pnpm --filter @rotulum/demo dev",
     "check:examples": "node demo/scripts/check-examples.mjs"
   },
   "devDependencies": {
     "@vitest/browser-playwright": "5.1.2",
     "playwright": "^1.66.1",
+    "react-18": "npm:react@^18.3.1",
+    "react-dom-18": "npm:react-dom@^18.3.1",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }

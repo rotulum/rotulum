@@ -48,7 +48,8 @@ Once per machine: `pnpm exec playwright install chromium webkit`.
 
 ## Tests
 
-- A file named `*.browser.test.ts` needs a DOM and runs in Chromium and WebKit. Any other `*.test.ts` also runs in Node.
+- A file named `*.browser.test.ts` needs a DOM and runs in Chromium and WebKit. One named `*.node.test.ts` runs only in Node. Any other `*.test.ts` runs in all three.
+- The tests in `packages/react` run a second time with React 18, installed as `react-18` and `react-dom-18`. `vitest.config.ts` makes `react` mean that for the projects named `…-react-18`.
 - The browsers are real engines. Check what is on screen (`viewportTop`, `firstVisibleKey`) rather than the list's internals.
 - `settle` waits until what is rendered has been measured. `scrollingStopped` waits until the list counts the scroll as over, which it does 150 ms after the last scroll event; before that it will not write the scroll position. `holdMouse` keeps a scroll going for as long as a test needs.
 - After writing a test, break the code it covers and watch it fail. A test that passes either way is checking nothing, and code that no test notices missing may not be needed.

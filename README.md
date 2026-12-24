@@ -267,10 +267,12 @@ Tests run in real browser engines, not a simulated DOM, so layout, scrolling and
 | --- | --- |
 | `pnpm test` | Everything below |
 | `pnpm test:node` | Tests that need no DOM, in Node |
-| `pnpm test:browser` | Every test, in Chromium (Chrome) and WebKit (Safari) |
+| `pnpm test:browser` | Every test that can run in a browser, in Chromium (Chrome) and WebKit (Safari) |
 | `pnpm test:watch` | The Node tests, re-run on change |
 
-A test file named `*.browser.test.ts` needs a DOM and runs only in the browsers. Any other `*.test.ts` runs in Node and in both browsers.
+A test file named `*.browser.test.ts` needs a DOM and runs only in the browsers. One named `*.node.test.ts` is about what happens where there is no DOM, as on a server, and runs only in Node. Any other `*.test.ts` runs in Node and in both browsers.
+
+The tests of the React component run twice: with the current React and with React 18, the oldest version it supports.
 
 `pnpm check:examples` goes one step further: it opens every example at the size of a phone and uses it as a person would, with real touch input where Chromium allows it.
 
