@@ -106,6 +106,21 @@ test("scrollToIndex puts an item at the top of the viewport, however tall its ne
   expect(firstVisibleKey(harness)).toBe(5_000);
 });
 
+test("scrollToIndex arrives at once, also in a scroller that is styled to scroll smoothly", async () => {
+  // Real heights between 30px and 90px against an estimate of 40px.
+  const harness = createList(10_000, (key) => 30 + (key % 5) * 15);
+  const { list, scroller } = harness;
+  scroller.style.scrollBehavior = "smooth";
+
+  list.scrollToIndex(5_000);
+
+  expect(bodyOf(scroller, 5_000)).not.toBeNull();
+  await settle(harness);
+  await scrollingStopped();
+  expect(viewportTop(scroller, 5_000)).toBeCloseTo(0, 1);
+  expect(firstVisibleKey(harness)).toBe(5_000);
+});
+
 test("scrollToIndex lines an item up exactly, also where the scroll position cannot", async () => {
   // Heights with fractions, so that items start at fractions of a pixel.
   const harness = createList(2_000, (key) => 30.3 + (key % 5) * 7.7);

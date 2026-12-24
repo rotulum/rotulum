@@ -758,13 +758,17 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   }
 
   /**
-   * Sets the scroll position. The browser rounds it, and the items move by
-   * the remainder, so that they end up where the exact position would have
-   * shown them and not a fraction of a pixel off.
+   * Sets the scroll position, at once. A scroller styled with
+   * `scroll-behavior: smooth` would glide there if it were merely assigned,
+   * while the items have already been placed for having arrived.
+   *
+   * The browser rounds the position, and the items move by the remainder, so
+   * that they end up where the exact position would have shown them and not
+   * a fraction of a pixel off.
    */
   private setScrollTop(wanted: number): void {
     const { scrollElement } = this.viewport;
-    scrollElement.scrollTop = wanted;
+    scrollElement.scrollTo({ top: wanted, behavior: "instant" });
     this.lastScrollTop = scrollElement.scrollTop;
     const rounding = this.lastScrollTop - wanted;
     // A larger difference means the position ran into the start or the end,

@@ -101,8 +101,9 @@ export function firstVisibleKey({ scroller }: Harness): number {
 }
 
 /**
- * Counts how often the scroll position is written from here on. A write can
- * interrupt a scroll the user has in progress, even when it changes nothing.
+ * Counts how often the scroll position is written from here on, by assigning
+ * `scrollTop` or by calling `scrollTo`. A write can interrupt a scroll the
+ * user has in progress, even when it changes nothing.
  */
 export function countScrollWrites(scroller: HTMLElement): () => number {
   const native = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
@@ -115,6 +116,10 @@ export function countScrollWrites(scroller: HTMLElement): () => number {
       native.set!.call(scroller, value);
     },
   });
+  scroller.scrollTo = (...where: unknown[]): void => {
+    count++;
+    Reflect.apply(Element.prototype.scrollTo, scroller, where);
+  };
   return () => count;
 }
 

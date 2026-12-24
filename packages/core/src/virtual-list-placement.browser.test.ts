@@ -71,6 +71,21 @@ test("a list in a page renders the items that are in the window", async () => {
   expect(itemElements(scroller).length).toBeLessThan(30);
 });
 
+test("a list in a page goes to an item at once, also when the page is styled to scroll smoothly", async () => {
+  const harness = createPageList(2_000, {}, (key) => 30 + (key % 5) * 15);
+  const { list, scroller } = harness;
+  // As many pages do, for the links within them.
+  scroller.style.scrollBehavior = "smooth";
+  onTestFinished(() => void (scroller.style.scrollBehavior = ""));
+
+  list.scrollToIndex(1_000);
+
+  expect(bodyOf(scroller, 1_000)).not.toBeNull();
+  await settle(harness);
+  await scrollingStopped();
+  expect(viewportTop(scroller, 1_000)).toBeCloseTo(0, 1);
+});
+
 test("a list in a page keeps its items in place when items are added before them", async () => {
   const harness = createPageList(200);
   const { list, scroller } = harness;

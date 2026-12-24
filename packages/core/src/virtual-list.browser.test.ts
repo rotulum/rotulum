@@ -536,6 +536,30 @@ test("a scroll that goes on after the mouse lets go, as a flick does, is left al
   expect(viewportTop(scroller, key)).toBe(100);
 });
 
+test("catching up moves nothing on screen, also in a scroller that is styled to scroll smoothly", async () => {
+  const harness = createList(200);
+  const { list, scroller } = harness;
+  scroller.scrollTop = 2_000;
+  await settle(harness);
+  await scrollingStopped();
+  scroller.style.scrollBehavior = "smooth";
+  const release = holdMouse(scroller);
+  // Ten items arrive above the viewport and are made up for.
+  list.insert(0, keysFrom(1_000, 10));
+  const key = firstVisibleKey(harness);
+  const before = viewportTop(scroller, key);
+  const scrollTop = scroller.scrollTop;
+  const scrollWrites = countScrollWrites(scroller);
+
+  release();
+
+  // The write that puts the items back is there at once: the style does not
+  // turn it into a glide, during which the items would be out of place.
+  await expect.poll(() => scrollWrites()).toBe(1);
+  expect(scroller.scrollTop).toBe(scrollTop + list.items.offsetOf(10));
+  expect(viewportTop(scroller, key)).toBe(before);
+});
+
 test("catching up does not move the items by a fraction of a pixel", async () => {
   const harness = createList(2_000, (key) => 30.3 + (key % 5) * 7.7);
   const { scroller } = harness;
