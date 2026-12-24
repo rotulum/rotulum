@@ -227,7 +227,7 @@ Momentum scrolling, the bounce at the ends of a list and the on-screen keyboard 
 - Keeping chosen items in the document when they scroll out of view, and accessibility attributes.
 - A setting for how close to the end still counts as at the end. It is one pixel now.
 - Horizontal lists, grids and server-side rendering. These are not planned.
-- A release: no published package and no continuous integration yet.
+- A release: the packages are ready to be published, and have not been yet.
 
 ### Known limits
 
