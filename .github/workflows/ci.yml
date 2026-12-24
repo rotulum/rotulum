@@ -5,10 +5,11 @@ on:
     branches: [main]
   pull_request:
 
-# A newer push to the same branch makes the run for the older one pointless.
+# A newer push to a pull request makes the run for the older one pointless. On
+# main every run is left to finish, so that publishing the site is not cut short.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -32,3 +33,24 @@ jobs:
       - run: pnpm build
       - run: pnpm test
       - run: pnpm check:examples
+      # The site as it was built for that check is the one that gets published.
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name == 'push'
+        with:
+          path: demo/dist
+
+  # Puts the site on GitHub Pages once everything above has passed on main.
+  publish-site:
+    if: github.event_name == 'push'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -13,6 +13,8 @@ A virtual list for chat-style interfaces, in the manner of Discord and Slack: lo
 - A list can follow its end the way a chat does, and tells the application where it is.
 - The core is plain TypeScript and DOM, with no dependencies. A React component sits on top of it.
 
+**[rotulum.github.io/rotulum](https://rotulum.github.io/rotulum/)** has the list to try, on a desktop or a phone, and every example below.
+
 > Early development: the API will change before 1.0. [Status](#status) lists what is done, what has been tried on a phone and what is missing.
 
 ## Install
@@ -180,7 +182,7 @@ This suits a feed that grows downwards. It comes with limits that a scroller of 
 
 ## Examples
 
-`pnpm demo` opens a site with an example for each thing an application does with the list. Each is a short program, shown on the page together with its source, which lives in [`demo/src/examples`](demo/src/examples).
+The [site](https://rotulum.github.io/rotulum/examples/) has an example for each thing an application does with the list. Each is a short program, shown on the page together with its source, which lives in [`demo/src/examples`](demo/src/examples). `pnpm demo` serves the same site from the library's source.
 
 | Example | Shows |
 | --- | --- |
@@ -283,7 +285,7 @@ The tests of the React component run twice: with the current React and with Reac
 
 `pnpm check:examples` goes one step further: it opens the first page of the site and every example at the size of a phone and uses each as a person would, with real touch input where Chromium allows it.
 
-Every push runs the type check, the build, the tests and the check of the examples on GitHub.
+Every push runs the type check, the build, the tests and the check of the examples on GitHub. When all of it passes on `main`, the site as it was built for that check is published.
 
 The browsers are headless builds of the Chrome and Safari engines at a device pixel ratio of 2. They are not the Chrome and Safari apps, which is why the behaviours listed under [Status](#what-has-been-tried-on-a-phone) are checked on a device.
 

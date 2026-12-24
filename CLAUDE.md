@@ -25,10 +25,11 @@ Once per machine: `pnpm exec playwright install chromium webkit`.
 - `packages/core/src/pull-gesture.ts`: the pull-to-refresh gesture.
 - `packages/react/src/virtual-list.tsx`: the React component. It keeps a core list in line with its props and renders item content through portals. `sync-keys.ts` turns a change of the `items` prop into inserts, removals and renames.
 - `packages/core/test/`: helpers for browser tests. `list-harness.ts` builds lists and reads positions off the screen.
-- `demo/`: the site. `index.html` is its first page and `examples/index.html` the page of examples; their scripts and styles are in `demo/src/pages/`.
+- `demo/`: the site at rotulum.github.io/rotulum. `index.html` is its first page and `examples/index.html` the page of examples; their scripts and styles are in `demo/src/pages/`.
 - `demo/src/examples/`: one file per example, shown on the page together with its source. Page furniture and the pretend server are in `demo/src/lib/`.
 - `demo/src/snippets/`: the code the first page shows under "How to use it". These files are compiled, not run.
 - `demo/scripts/check-examples.mjs`: what `pnpm check:examples` runs.
+- `.github/workflows/ci.yml`: the checks for every push, and the publishing of the site from `main` once they pass.
 
 ## How the list works
 
@@ -64,3 +65,5 @@ Momentum scrolling, the bounce at the ends of a list and the on-screen keyboard 
 ## Examples
 
 Each example shows one thing an application does with the list, and its source is part of the documentation. When the API or the behaviour changes, change the example and its check in `demo/scripts/check-examples.mjs` with it, and the snippets on the first page if they show what changed.
+
+The site has to work under any address, as it is served from `/rotulum/` on GitHub Pages: link from one page to another with relative addresses (`examples/#chat`, `../`).
