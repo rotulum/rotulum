@@ -12,6 +12,19 @@ import { VirtualList } from "@rotulum/react";
 function Messages() {
   const [ids, setIds] = useState(initialIds);
   const [hasOlder, setHasOlder] = useState(true);
+  const loading = useRef(false);
+
+  async function loadOlder() {
+    if (loading.current) return; // the list may ask again while a request is under way
+    loading.current = true;
+    try {
+      const older = await fetchOlderMessages(ids[0]);
+      setIds((current) => [...older, ...current]);
+      setHasOlder(older.length > 0);
+    } finally {
+      loading.current = false;
+    }
+  }
 
   return (
     <VirtualList
@@ -20,11 +33,7 @@ function Messages() {
       renderItem={(id) => <Message id={id} />}
       followEnd
       hasMoreBefore={hasOlder}
-      onStartReached={async () => {
-        const older = await fetchOlderMessages(ids[0]);
-        setIds((current) => [...older, ...current]);
-        setHasOlder(older.length > 0);
-      }}
+      onStartReached={loadOlder}
     />
   );
 }

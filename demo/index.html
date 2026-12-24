@@ -82,14 +82,18 @@
         <h2>How to use it</h2>
         <p>
           A list needs an element to scroll in and a way to fill an item. Items are named by keys, strings or numbers,
-          and the list is told which keys there are.
+          and the list is told which keys there are. It says when an end comes near; fetching more, and what to do
+          when that fails, stays with the application.
         </p>
-
-        <h3>With plain TypeScript and DOM</h3>
         <pre class="command"><code>npm install @rotulum/core</code></pre>
-        <div id="core-snippet" class="code"></div>
 
-        <h3>With React</h3>
+        <h3>A feed that loads more at its end</h3>
+        <div id="feed-snippet" class="code"></div>
+
+        <h3>A chat that loads older messages</h3>
+        <div id="chat-snippet" class="code"></div>
+
+        <h3>The chat with React</h3>
         <pre class="command"><code>npm install @rotulum/react</code></pre>
         <div id="react-snippet" class="code"></div>
         <p>

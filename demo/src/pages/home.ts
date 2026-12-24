@@ -1,7 +1,8 @@
 import { examples } from "../examples/index.js";
 import { Stage } from "../lib/stage.js";
-import coreSnippet from "../snippets/core.ts?highlighted";
-import reactSnippet from "../snippets/react.tsx?highlighted";
+import reactSnippet from "../snippets/chat-react.tsx?highlighted";
+import chatSnippet from "../snippets/chat.ts?highlighted";
+import feedSnippet from "../snippets/feed.ts?highlighted";
 import "../style.css";
 import "./home.css";
 
@@ -9,7 +10,8 @@ import "./home.css";
 const chat = examples.find(({ id }) => id === "chat")!;
 chat.mount(new Stage(document.querySelector<HTMLElement>("#demo")!));
 
-document.querySelector("#core-snippet")!.innerHTML = coreSnippet;
+document.querySelector("#feed-snippet")!.innerHTML = feedSnippet;
+document.querySelector("#chat-snippet")!.innerHTML = chatSnippet;
 document.querySelector("#react-snippet")!.innerHTML = reactSnippet;
 
 const cards = document.querySelector("#example-cards")!;

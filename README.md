@@ -37,12 +37,15 @@ const list = new VirtualList<string>({
   },
   // Called when the user scrolls near the first item, while there is more to load before it.
   async onStartReached() {
-    if (loading) return;
+    if (loading) return; // the list may ask again while a request is under way
     loading = true;
-    const older = await fetchOlderMessages();
-    loading = false;
-    list.insert(0, older.map((message) => message.id));
-    list.hasMoreBefore = older.length > 0;
+    try {
+      const older = await fetchOlderMessages();
+      list.insert(0, older.map((message) => message.id));
+      list.hasMoreBefore = older.length > 0; // tell the list when there is nothing left
+    } finally {
+      loading = false;
+    }
   },
 });
 
@@ -52,7 +55,7 @@ list.remove(3); // by position; list.items.indexOf(id) finds it
 
 Items are named by keys, strings or numbers, and addressed by position. What an item looks like is up to `renderItem`, which fills the element it is given.
 
-The list says when an end is reached and has to be told whether there is more to load (`hasMoreBefore`, `hasMoreAfter`; true to begin with if the matching callback is given). Requests, their errors and their retries stay with the application, so they fit whatever fetches its data.
+The list says when an end is reached and has to be told whether there is more to load (`hasMoreBefore`, `hasMoreAfter`; true to begin with if the matching callback is given). Requests, their errors and their retries stay with the application, so they fit whatever fetches its data. After a request that failed, nothing was inserted, and the list says so again the next time the user comes to that end. An empty list has no end to come near: its first items are the application's to fetch.
 
 Item heights need not be known. Each item is measured when it is rendered, and the ones not yet rendered are assumed to be as tall as the measured ones are on average.
 
@@ -95,6 +98,19 @@ import { VirtualList } from "@rotulum/react";
 function Messages() {
   const [ids, setIds] = useState(initialIds);
   const [hasOlder, setHasOlder] = useState(true);
+  const loading = useRef(false);
+
+  async function loadOlder() {
+    if (loading.current) return; // the list may ask again while a request is under way
+    loading.current = true;
+    try {
+      const older = await fetchOlderMessages(ids[0]);
+      setIds((current) => [...older, ...current]);
+      setHasOlder(older.length > 0);
+    } finally {
+      loading.current = false;
+    }
+  }
 
   return (
     <VirtualList
@@ -103,12 +119,7 @@ function Messages() {
       renderItem={(id) => <Message id={id} />}
       followEnd
       hasMoreBefore={hasOlder}
-      onStartReached={async () => {
-        // Guard against overlapping requests as in the first example.
-        const older = await fetchOlderMessages(ids[0]);
-        setIds((current) => [...older, ...current]);
-        setHasOlder(older.length > 0);
-      }}
+      onStartReached={loadOlder}
     />
   );
 }

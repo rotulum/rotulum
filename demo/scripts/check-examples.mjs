@@ -322,7 +322,8 @@ async function home(page) {
   const links = await cards.evaluateAll((all) => all.map((card) => card.getAttribute("href")));
   const claims = {
     "the list at the top is a real one": (await count(page, "Loaded")) === 101 && (await gapBelowLast(page)) <= 1,
-    "shows how to use the core": (await snippet("core")).includes('from "@rotulum/core"'),
+    "shows how to load more at the end": (await snippet("feed")).includes("onEndReached"),
+    "shows how to load older items": (await snippet("chat")).includes("onStartReached"),
     "shows how to use the React component": (await snippet("react")).includes('from "@rotulum/react"'),
     "links to every example": links.sort().join() === Object.keys(checks).map((id) => `examples/#${id}`).sort().join(),
   };

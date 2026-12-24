@@ -22,9 +22,15 @@ const list = new VirtualList<string>({
   },
   // Called when the user scrolls near the first item, while there is more to load before it.
   async onStartReached() {
-    const older = await fetchOlderMessages();
-    list.insert(0, older.map((message) => message.id));
-    list.hasMoreBefore = older.length > 0;
+    if (loading) return; // the list may ask again while a request is under way
+    loading = true;
+    try {
+      const older = await fetchOlderMessages();
+      list.insert(0, older.map((message) => message.id));
+      list.hasMoreBefore = older.length > 0; // tell the list when there is nothing left
+    } finally {
+      loading = false;
+    }
   },
 });
 
