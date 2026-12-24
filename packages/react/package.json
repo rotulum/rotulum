@@ -1,6 +1,6 @@
 {
   "name": "@rotulum/react",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "React adapter for rotulum, a virtual list for chat-style interfaces",
   "keywords": [
     "react",
@@ -43,7 +43,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@rotulum/core": "workspace:*"
+    "@rotulum/core": "workspace:^"
   },
   "peerDependencies": {
     "react": ">=18",

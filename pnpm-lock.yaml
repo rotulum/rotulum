@@ -234,7 +234,7 @@ importers:
   packages/react:
     dependencies:
       '@rotulum/core':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../core
     devDependencies:
       '@types/react':

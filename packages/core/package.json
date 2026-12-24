@@ -1,6 +1,6 @@
 {
   "name": "@rotulum/core",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Framework-free core of rotulum, a bidirectional virtual infinite scroll library",
   "keywords": [
     "virtual-list",
