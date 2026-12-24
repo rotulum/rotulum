@@ -13,7 +13,15 @@ A virtual list for chat-style interfaces, in the manner of Discord and Slack: lo
 - A list can follow its end the way a chat does, and tells the application where it is.
 - The core is plain TypeScript and DOM, with no dependencies. A React component sits on top of it.
 
-> Early development: not published yet, and the API will change. [Status](#status) lists what is done, what has been tried on a phone and what is missing.
+> Early development: the API will change before 1.0. [Status](#status) lists what is done, what has been tried on a phone and what is missing.
+
+## Install
+
+```sh
+npm install @rotulum/core
+```
+
+With React, install `@rotulum/react` instead. It brings the core along.
 
 ## Usage
 
@@ -214,7 +222,7 @@ Momentum scrolling, the bounce at the ends of a list and the on-screen keyboard 
 | --- | --- |
 | Momentum carries on while older items load above | Confirmed |
 | Touches at the first and last item do not move the page behind the list | Confirmed |
-| A scroll that passes the first item once nothing more can be loaded ends there | Not tried yet |
+| A scroll that passes the first item once nothing more can be loaded ends there | Confirmed |
 | Pull to load | Not tried yet |
 | A chat when the keyboard opens | Not tried yet |
 | A list that scrolls with the page | Not tried yet |
@@ -227,7 +235,6 @@ Momentum scrolling, the bounce at the ends of a list and the on-screen keyboard 
 - Keeping chosen items in the document when they scroll out of view, and accessibility attributes.
 - A setting for how close to the end still counts as at the end. It is one pixel now.
 - Horizontal lists, grids and server-side rendering. These are not planned.
-- A release: the packages are ready to be published, and have not been yet.
 
 ### Known limits
 
@@ -239,8 +246,8 @@ Momentum scrolling, the bounce at the ends of a list and the on-screen keyboard 
 
 | Package | Description | Status |
 | --- | --- | --- |
-| `@rotulum/core` | Framework-free core in TypeScript and DOM | Feature-complete for the goals above; not published |
-| `@rotulum/react` | React component on top of the core, for React 18 and later | First version; not published |
+| [`@rotulum/core`](https://www.npmjs.com/package/@rotulum/core) | Framework-free core in TypeScript and DOM | Feature-complete for the goals above |
+| [`@rotulum/react`](https://www.npmjs.com/package/@rotulum/react) | React component on top of the core, for React 18 and later | First version |
 
 ## Development
 
