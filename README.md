@@ -276,6 +276,8 @@ The tests of the React component run twice: with the current React and with Reac
 
 `pnpm check:examples` goes one step further: it opens every example at the size of a phone and uses it as a person would, with real touch input where Chromium allows it.
 
+Every push runs the type check, the build, the tests and the check of the examples on GitHub.
+
 The browsers are headless builds of the Chrome and Safari engines at a device pixel ratio of 2. They are not the Chrome and Safari apps, which is why the behaviours listed under [Status](#what-has-been-tried-on-a-phone) are checked on a device.
 
 ## Licence
