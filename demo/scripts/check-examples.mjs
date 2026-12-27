@@ -350,9 +350,20 @@ async function home(page) {
   return claims;
 }
 
+/** Where there is room the source stands next to its example, and can be read to its last line. */
+async function sourceBeside(page) {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.mouse.move(1100, 400);
+  for (let i = 0; i < 20; i++) await page.mouse.wheel(0, 400);
+  await page.waitForTimeout(300);
+  const lastLine = await page.evaluate(() => [...document.querySelectorAll("#source .line")].at(-1).getBoundingClientRect().bottom);
+  return { "the source scrolls to its last line": lastLine <= 800 };
+}
+
 /** Every page of the site: where it is and what should be true of it. */
 const pages = [
   { name: "home", path: "", check: home },
+  { name: "source beside an example", path: "examples/#chat", check: sourceBeside },
   ...Object.keys(checks).map((id) => ({ name: id, path: `examples/#${id}`, check: (page, browser) => example(id, page, browser) })),
 ];
 

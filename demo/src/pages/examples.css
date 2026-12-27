@@ -95,15 +95,12 @@ html.page-scroll #source pre {
     grid-area: stage;
   }
 
+  /*
+   * The whole of it scrolls, heading included. What a <details> holds is not
+   * laid out as its child, so the code cannot be given the height that is left.
+   */
   #source {
-    display: flex;
-    flex-direction: column;
     grid-area: source;
-    min-height: 0;
-  }
-
-  #source .code {
-    min-height: 0;
     overflow: auto;
   }
 
