@@ -38,6 +38,10 @@ export default defineConfig({
   // Relative addresses, so the site works wherever it is put: at the root while
   // developing, under the name of the repository on GitHub Pages.
   base: "./",
+  // An address with no page behind it is not found, as on GitHub Pages. Left
+  // alone, the server answers with the first page, whose relative links then
+  // lead one directory further in with every click.
+  appType: "mpa",
   // Serves the logo files at the site root.
   publicDir: "../assets",
   plugins: [highlighted()],

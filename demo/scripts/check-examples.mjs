@@ -341,6 +341,8 @@ async function home(page) {
     "shows how to load older items": (await snippet("chat")).includes("onStartReached"),
     "shows how to use the React component": (await snippet("react")).includes('from "@rotulum/react"'),
     "links to every example": links.sort().join() === Object.keys(checks).map((id) => `examples/#${id}`).sort().join(),
+    // Served in its place, the first page would link one directory further in with every click.
+    "an address with no page is not found": (await page.request.get(new URL("nowhere/", page.url()).href)).status() === 404,
   };
   await cards.filter({ hasText: "Jump to a message" }).click();
   await page.waitForTimeout(400);
