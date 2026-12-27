@@ -59,7 +59,7 @@ The list says when an end is reached and has to be told whether there is more to
 
 Item heights need not be known. Each item is measured when it is rendered, and the ones not yet rendered are assumed to be as tall as the measured ones are on average.
 
-The scroller is yours to style; it needs a height and `overflow-y: auto`. It may have `scroll-behavior: smooth`, as may the page: the list's own scrolling is immediate either way.
+The scroller is yours to style; it needs a height and `overflow-y: auto`. It may have `scroll-behavior: smooth`, as may the page: the list does its own scrolling, and that style has no part in it.
 
 A scroll that reaches the first or the last item stays in the list: the list gives the scroller `overscroll-behavior-y: contain`. Without it, such a scroll carries on into the page behind the list, and on iOS a page that is bouncing back keeps taking the touches that follow, so the list seems stuck. Pass `containOverscroll: false` for a list that should hand over to the page it sits in.
 
@@ -182,14 +182,25 @@ This suits a feed that grows downwards. It comes with limits that a scroller of 
 | `insert(index, keys)` | Inserts items at a position |
 | `remove(index, count = 1)` | Removes items |
 | `update(index, key?)` | Renders an item again, and gives it another key if one is passed |
-| `scrollToIndex(index, align = "start")` | Puts an item at the `"start"`, `"center"` or `"end"` of the viewport, and keeps it there while its neighbours are measured |
-| `scrollToStart()`, `scrollToEnd()` | Go to either end of the list |
+| `scrollToIndex(index, options?)` | Puts an item at the `"start"`, `"center"` or `"end"` of the viewport, and keeps it there while its neighbours are measured. `options` is that alignment, `"start"` unless given, or `{ align, smooth }` |
+| `scrollToStart(options?)`, `scrollToEnd(options?)` | Go to either end of the list. `{ smooth: true }` glides there |
 | `items` | The items, read-only: `length`, `indexOf(key)`, `keyAt(index)`, `has(key)`, `heightAt(index)`, `offsetOf(index)`, `totalHeight` |
 | `visibleRange` | The positions of the items in the viewport, as `{ start, end }` |
 | `renderedRange` | The positions of the items in the document, which include the overscan |
 | `atEnd` | Whether the viewport is at the end of the list |
 | `hasMoreBefore`, `hasMoreAfter` | See the options. Assign to change them |
 | `destroy()` | Removes everything the list added to the page |
+
+With `smooth: true` the list glides to where it is sent instead of jumping:
+
+```ts
+list.scrollToIndex(list.items.indexOf(quotedId), { align: "center", smooth: true });
+list.scrollToEnd({ smooth: true }); // a "jump to latest" button
+```
+
+A glide takes a third of a second, however far away the destination is. What is more than two viewports away is jumped to first, short of that last stretch, so that the thousands of items in between are not rendered on the way. It arrives at its item also when the heights on the way there were not known, which the browser's own smooth scrolling in a list like this does not. A finger or mouse button that comes down during a glide ends it.
+
+Whether to glide for a user who has asked for less motion is the application's call: `smooth: !matchMedia("(prefers-reduced-motion: reduce)").matches`.
 
 ## Examples
 
@@ -204,7 +215,7 @@ The [site](https://rotulum.github.io/rotulum/examples/) has an example for each 
 | [Chat](demo/src/examples/chat.ts) | Staying at the latest message, and a "new messages" button |
 | [Send before it is confirmed](demo/src/examples/optimistic-send.ts) | Showing a message at once, then confirming it in place or marking it as failed |
 | [Mark as read](demo/src/examples/read-receipts.ts) | Acting on the items that are in view |
-| [Jump to a message](demo/src/examples/jump-to-message.ts) | Going to an item and aligning it in the viewport |
+| [Jump to a message](demo/src/examples/jump-to-message.ts) | Going to an item and aligning it in the viewport, in a jump or in a glide |
 | [Edit and remove](demo/src/examples/edit-and-remove.ts) | Changing, resizing and removing items found by key |
 | [With React](demo/src/examples/react-chat.tsx) | The chat as a React component, driven by state |
 | [Scroll with the page](demo/src/examples/page-scroll.ts) | A list without a scroller of its own |
@@ -239,10 +250,10 @@ Momentum scrolling, the bounce at the ends of a list and the on-screen keyboard 
 | Pull to load | Confirmed |
 | A chat when the keyboard opens | Confirmed |
 | A list that scrolls with the page | Confirmed |
+| A glide to an item or to an end (`smooth`) | Confirmed |
 
 ### What is missing
 
-- A way to scroll to an item smoothly. `scrollToIndex` jumps.
 - Headers that stay in view, such as the date above a day's messages.
 - Restoring a list to where it was, with the heights it had measured.
 - Keeping chosen items in the document when they scroll out of view, and accessibility attributes.

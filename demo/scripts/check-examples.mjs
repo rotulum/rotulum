@@ -154,7 +154,8 @@ const checks = {
     const button = page.locator("button", { hasText: "Jump to latest" });
     const whileAway = await button.textContent();
     await button.click();
-    await page.waitForTimeout(400);
+    // The way back is a glide, which takes a third of a second.
+    await page.waitForTimeout(800);
     const backAtLatest = await gapBelowLast(page);
     const countAfterwards = await button.textContent();
     // Back through the whole conversation and on, in one scroll without a pause.
@@ -228,10 +229,23 @@ const checks = {
     const { top } = await marked();
     await press(page, "Last message");
     await page.waitForTimeout(500);
+    const last = await lastLabel(page);
+    // The same again in a glide, which takes a third of a second.
+    await press(page, "Glide");
+    await press(page, "To the middle");
+    await page.waitForTimeout(100);
+    const onTheWay = await marked();
+    await page.waitForTimeout(700);
+    const afterGliding = await marked();
+    await press(page, "First message");
+    await page.waitForTimeout(800);
     return {
       "puts a message in the middle": offCentre <= 2,
       "puts a message at the top": top <= 2,
-      "goes to the last message": (await lastLabel(page)) === "#49999",
+      "goes to the last message": last === "#49999",
+      "a glide is on its way before it is there": onTheWay.offCentre > 2,
+      "glides a message into the middle": afterGliding.offCentre <= 2,
+      "glides to the first message": (await topOf(page, "#0")) === 0,
     };
   },
 
@@ -279,7 +293,8 @@ const checks = {
     const button = page.locator("button", { hasText: "Jump to latest" });
     const whileAway = await button.textContent();
     await button.click();
-    await page.waitForTimeout(400);
+    // The way back is a glide, which takes a third of a second.
+    await page.waitForTimeout(800);
     return {
       "starts at the latest message": atStart <= 1,
       "stays there when a message arrives": afterReceiving <= 1,

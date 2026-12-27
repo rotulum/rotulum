@@ -127,8 +127,27 @@ export interface PullState {
 /** Where in the viewport `scrollToIndex` puts an item. */
 export type ScrollAlign = "start" | "center" | "end";
 
+/** How a `scrollTo…` method gets where it goes. */
+export interface ScrollMotion {
+  /**
+   * Glide to the destination instead of jumping there. What is further away
+   * than a few viewports is jumped to first, short of the last stretch.
+   */
+  smooth?: boolean;
+}
+
+export interface ScrollToIndexOptions extends ScrollMotion {
+  /** Where in the viewport the item ends up. At the top unless told otherwise. */
+  align?: ScrollAlign;
+}
+
 /** Which point of an item each alignment lines up with the same point of the viewport: 0 is the top edge, 1 the bottom edge. */
 const ALIGN_FRACTION: Record<ScrollAlign, number> = { start: 0, center: 0.5, end: 1 };
+
+/** How long a glide takes, in milliseconds. */
+const GLIDE_DURATION = 300;
+/** How many viewport heights a glide covers at most. */
+const GLIDE_REACH = 2;
 
 /** A point of an item: `fraction` of the way from its top edge to its bottom edge. */
 interface ItemPoint<K> {
@@ -237,6 +256,8 @@ export class VirtualList<K extends ItemKey = ItemKey> {
   private lastScrollTop: number;
   /** Handle of the animation frame a render is scheduled for, or 0. */
   private scheduledRender = 0;
+  /** Handle of the animation frame the last glide was to go on in. */
+  private glideFrame = 0;
   /** Puts back the inline styles of the scroller that the list replaced. */
   private readonly restoreScrollerStyles: (() => void)[] = [];
   private readonly stopWatchingViewport: () => void;
@@ -390,16 +411,18 @@ export class VirtualList<K extends ItemKey = ItemKey> {
    * bottom of the viewport, or as close to it as the list can be scrolled. It
    * stays there while the items around it are measured.
    */
-  scrollToIndex(index: number, align: ScrollAlign = "start"): void {
+  scrollToIndex(index: number, options: ScrollAlign | ScrollToIndexOptions = {}): void {
+    const { align = "start", smooth } = typeof options === "string" ? { align: options } : options;
     const point = { key: this.index.keyAt(index), fraction: ALIGN_FRACTION[align] };
-    const inViewport = point.fraction * this.viewport.height();
-    this.scrollBy(this.offsetOfPoint(point) - inViewport - this.position);
-    this.target = point;
+    // An item that is removed on the way there leaves nowhere to go.
+    const distance = (): number =>
+      this.index.has(point.key) ? this.offsetOfPoint(point) - point.fraction * this.viewport.height() - this.position : 0;
+    this.scrollTowards(distance, smooth, point);
   }
 
   /** Scrolls to the start of the list. */
-  scrollToStart(): void {
-    this.scrollBy(-this.position);
+  scrollToStart({ smooth }: ScrollMotion = {}): void {
+    this.scrollTowards(() => -this.position, smooth);
   }
 
   /**
@@ -407,14 +430,15 @@ export class VirtualList<K extends ItemKey = ItemKey> {
    * not have been measured yet; with `followEnd` the list stays at its end as
    * they are, otherwise it can come to rest a little short of it.
    */
-  scrollToEnd(): void {
-    this.scrollBy(this.index.totalHeight - this.viewport.height() - this.position);
+  scrollToEnd({ smooth }: ScrollMotion = {}): void {
+    this.scrollTowards(() => this.index.totalHeight - this.viewport.height() - this.position, smooth);
   }
 
   /** Removes everything the list added to the page. The list cannot be used afterwards. */
   destroy(): void {
     this.destroyed = true;
     this.cancelScheduledRender();
+    this.stopGliding();
     this.viewport.eventTarget.removeEventListener("scroll", this.onScroll);
     this.activity.destroy();
     this.pullGesture?.destroy();
@@ -747,6 +771,63 @@ export class VirtualList<K extends ItemKey = ItemKey> {
     // not cover what comes before the list.
     this.track.style.clipPath = this.base < 0 ? "inset(0 -100vw -100vh -100vw)" : "";
     this.slice.style.top = `${this.base + this.index.offsetOf(this.range.start)}px`;
+  }
+
+  /**
+   * Scrolls to a destination, at once or in a glide. `distance` tells how far
+   * away it is at any moment, and `hold` names the point to keep in place
+   * once the list is there.
+   *
+   * A glide asks for the distance again on every frame, because it changes on
+   * the way: items that come into view are measured, and items may be added.
+   * That is how it arrives where the browser's own smooth scrolling, which
+   * is told its destination once, comes to rest somewhere else.
+   *
+   * What is far away is jumped to first, short of the last stretch. A glide
+   * past thousands of items would render every one of them and show none.
+   *
+   * A finger or mouse button that comes down during a glide ends it, as it
+   * would be the one to decide where the scroll goes from there.
+   */
+  private scrollTowards(distance: () => number, smooth = false, hold?: ItemPoint<K>): void {
+    this.stopGliding();
+    if (!smooth) {
+      this.scrollBy(distance());
+      this.target = hold;
+      return;
+    }
+    const reach = GLIDE_REACH * this.viewport.height();
+    const far = distance();
+    if (Math.abs(far) > reach) this.scrollBy(far - Math.sign(far) * reach);
+
+    const start = performance.now();
+    // A press that is under way when the glide begins is likely the one that asked for it.
+    let pressed = this.activity.steered;
+    let eased = 0;
+    const frame = (now: number): void => {
+      if (this.activity.steered && !pressed) return;
+      pressed = this.activity.steered;
+      // A frame can have begun before the glide was asked for within it.
+      const time = Math.min(1, Math.max(0, now - start) / GLIDE_DURATION);
+      // Fast at first, then slowing down.
+      const easedNow = 1 - (1 - time) ** 3;
+      // Items measured on the way are made up for as during any scroll. Put
+      // them back now and not when the glide is over: nobody is scrolling but
+      // the list, and the destination may lie where they have yet to make room.
+      this.rebase();
+      // Of what is left, cover the share that is due in this frame. In the last one that is all of it.
+      this.scrollBy((distance() * (easedNow - eased)) / (1 - eased));
+      eased = easedNow;
+      // Rounding makes this 1 a moment before the time is up, and nothing would be left to share out after that.
+      if (eased === 1) this.target = hold;
+      else this.glideFrame = requestAnimationFrame(frame);
+    };
+    this.glideFrame = requestAnimationFrame(frame);
+  }
+
+  private stopGliding(): void {
+    cancelAnimationFrame(this.glideFrame);
+    this.glideFrame = 0;
   }
 
   /** Scrolls by `distance` and renders what is there, without waiting for the scroll event. */

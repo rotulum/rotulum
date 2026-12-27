@@ -1,5 +1,5 @@
 import { VirtualList as CoreList } from "@rotulum/core";
-import type { ItemKey, ItemRange, ScrollAlign, VirtualListOptions } from "@rotulum/core";
+import type { ItemKey, ItemRange, ScrollAlign, ScrollMotion, ScrollToIndexOptions, VirtualListOptions } from "@rotulum/core";
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ForwardedRef, ReactElement, ReactNode, Ref } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -35,9 +35,9 @@ export interface VirtualListProps<K extends ItemKey = ItemKey> extends CoreOptio
 
 /** What a ref to a {@link VirtualList} gives access to. */
 export interface VirtualListHandle {
-  scrollToIndex(index: number, align?: ScrollAlign): void;
-  scrollToStart(): void;
-  scrollToEnd(): void;
+  scrollToIndex(index: number, options?: ScrollAlign | ScrollToIndexOptions): void;
+  scrollToStart(options?: ScrollMotion): void;
+  scrollToEnd(options?: ScrollMotion): void;
   /** Whether the viewport is at the end of the list. */
   readonly atEnd: boolean;
   /** The positions of the items that are in the viewport. */
@@ -149,9 +149,9 @@ function VirtualListComponent<K extends ItemKey>(
   useImperativeHandle(
     ref,
     () => ({
-      scrollToIndex: (index, align) => list.current!.scrollToIndex(index, align),
-      scrollToStart: () => list.current!.scrollToStart(),
-      scrollToEnd: () => list.current!.scrollToEnd(),
+      scrollToIndex: (index, options) => list.current!.scrollToIndex(index, options),
+      scrollToStart: (options) => list.current!.scrollToStart(options),
+      scrollToEnd: (options) => list.current!.scrollToEnd(options),
       get atEnd() {
         return list.current!.atEnd;
       },

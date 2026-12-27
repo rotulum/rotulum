@@ -88,7 +88,7 @@ export const examples: Example[] = [
   {
     id: "jump-to-message",
     title: "Jump to a message",
-    summary: "Go to a random message among 50,000 and put it at the top, in the middle or at the bottom.",
+    summary: "Go to a random message among 50,000 and put it at the top, in the middle or at the bottom, in a jump or in a glide.",
     ...jumpToMessage,
     source: jumpToMessageSource,
   },

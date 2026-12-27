@@ -57,7 +57,7 @@ function Chat({ server }: { server: Server }): ReactElement {
         <button type="button" onClick={() => void send()}>
           Send a message
         </button>
-        <button type="button" disabled={atEnd} onClick={() => list.current!.scrollToEnd()}>
+        <button type="button" disabled={atEnd} onClick={() => list.current!.scrollToEnd({ smooth: true })}>
           {unread > 0 ? `Jump to latest (${unread} new)` : "Jump to latest"}
         </button>
       </div>

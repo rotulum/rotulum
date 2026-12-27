@@ -210,6 +210,18 @@ test("can be told where to scroll, and asked where it is, through a ref", async 
   handle.current!.scrollToEnd();
   await nextFrames(2);
   expect(handle.current!.atEnd).toBe(true);
+
+  // Each of them glides when asked to: not there at once, and there a moment later.
+  handle.current!.scrollToIndex(980, { smooth: true });
+  expect(handle.current!.visibleRange.start).not.toBe(980);
+  await expect.poll(() => handle.current!.visibleRange.start).toBe(980);
+  await expect.poll(() => viewportTop(scroller, 980)).toBeCloseTo(0, 1);
+  handle.current!.scrollToEnd({ smooth: true });
+  expect(handle.current!.atEnd).toBe(false);
+  await expect.poll(() => handle.current!.atEnd).toBe(true);
+  handle.current!.scrollToStart({ smooth: true });
+  expect(scroller.scrollTop).toBeGreaterThan(0);
+  await expect.poll(() => scroller.scrollTop).toBe(0);
 });
 
 test("works under StrictMode, which sets a component up twice", async () => {

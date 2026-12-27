@@ -19,7 +19,7 @@ export function mount(stage: Stage): void {
       list.insert(list.items.length, [server.receive()]);
       showUnread();
     },
-    "Jump to latest": () => list.scrollToEnd(),
+    "Jump to latest": () => list.scrollToEnd({ smooth: true }),
   });
 
   const list = new VirtualList<number>({

@@ -86,6 +86,21 @@ test("a list in a page goes to an item at once, also when the page is styled to 
   expect(viewportTop(scroller, 1_000)).toBeCloseTo(0, 1);
 });
 
+test("a list in a page glides to an item when asked to", async () => {
+  const harness = createPageList(2_000, {}, (key) => 30 + (key % 5) * 15);
+  const { list, scroller } = harness;
+
+  list.scrollToIndex(1_000, { smooth: true });
+
+  // Close to it at once, and on it a moment later.
+  expect(firstVisibleKey(harness)).toBeGreaterThan(900);
+  expect(firstVisibleKey(harness)).toBeLessThan(1_000);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  await settle(harness);
+  await scrollingStopped();
+  expect(viewportTop(scroller, 1_000)).toBeCloseTo(0, 1);
+});
+
 test("a list in a page keeps its items in place when items are added before them", async () => {
   const harness = createPageList(200);
   const { list, scroller } = harness;
